@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Street Fighters Supreme</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #0a0a0d;
+      color: #fff;
+      font-family: 'Impact', 'Arial Black', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #game-container {
+      position: relative;
+      width: 900px;
+      height: 500px;
+      border: 4px solid #f5b041;
+      box-shadow: 0 0 35px rgba(245, 176, 65, 0.45);
+      background: #000;
+      overflow: hidden;
+    }
+    svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+    #hud {
+      position: absolute;
+      top: 14px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .bar-wrap { width: 41%; }
+    .name-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+    }
+    .name { font-size: 22px; letter-spacing: 2px; text-shadow: 2px 2px #000; color: #ffeb3b; }
+    .hp-bg {
+      width: 100%;
+      height: 22px;
+      background: #600;
+      border: 3px solid #fff;
+      transform: skewX(-18deg);
+      overflow: hidden;
+      box-shadow: 0 3px 0 #000;
+    }
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(180deg, #fff176 0%, #fbc02d 50%, #f57f17 100%);
+      transition: width 0.08s ease-out;
+    }
+    #p2-hp { float: right; }
+    .super-bg {
+      width: 72%;
+      height: 10px;
+      background: #111;
+      border: 2px solid #aaa;
+      transform: skewX(-18deg);
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    #p2-super-bg { float: right; }
+    .super-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #00b0ff, #00e5ff, #ffffff);
+      transition: width 0.1s;
+    }
+    .super-ready {
+      box-shadow: 0 0 12px #00e5ff;
+      border-color: #00e5ff;
+    }
+    #p2-super { float: right; }
+    #timer {
+      font-size: 46px;
+      line-height: 1;
+      color: #ffeb3b;
+      text-shadow: 3px 3px #c0392b, -1px -1px #000;
+      margin-top: 6px;
+    }
+    #banner {
+      position: absolute;
+      top: 40%;
+      width: 100%;
+      text-align: center;
+      font-size: 66px;
+      color: #ffeb3b;
+      text-shadow: 4px 4px 0 #c0392b, -2px -2px 0 #000;
+      letter-spacing: 5px;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .controls {
+      margin-top: 12px;
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-size: 13px;
+      color: #ddd;
+      text-align: center;
+      line-height: 1.6;
+      background: #16161d;
+      padding: 8px 18px;
+      border-radius: 6px;
+      border: 1px solid #333;
+    }
+    b { color: #f5b041; }
+    .key {
+      display: inline-block;
+      background: #2b2b36;
+      border: 1px solid #555;
+      border-bottom: 2px solid #111;
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #fff;
+      font-weight: bold;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+  <div id="hud">
+    <div class="bar-wrap">
+      <div class="name-row"><span class="name">RYU</span><span style="font-size:12px;color:#00e5ff;" id="p1-super-txt">SUPER</span></div>
+      <div class="hp-bg"><div id="p1-hp" class="hp-fill"></div></div>
+      <div class="super-bg" id="p1-super-bg"><div id="p1-super" class="super-fill"></div></div>
+    </div>
+    <div id="timer">99</div>
+    <div class="bar-wrap" style="text-align: right;">
+      <div class="name-row"><span style="font-size:12px;color:#00e5ff;" id="p2-super-txt">SUPER</span><span class="name">KEN</span></div>
+      <div class="hp-bg"><div id="p2-hp" class="hp-fill"></div></div>
+      <div class="super-bg" id="p2-super-bg"><div id="p2-super" class="super-fill"></div></div>
+    </div>
+  </div>
+  <div id="banner">FIGHT!</div>
+  <svg id="arena" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500"></svg>
+</div>
+
+<div class="controls">
+  <b>Controls:</b>
+  Move / Block: <span class="key">◀</span> <span class="key">▶</span> &nbsp;|&nbsp;
+  Jump: <span class="key">▲</span> &nbsp;|&nbsp;
+  Crouch: <span class="key">▼</span> &nbsp;|&nbsp;
+  Punch: <span class="key">Z</span> &nbsp;|&nbsp;
+  Kick: <span class="key">X</span> &nbsp;|&nbsp;
+  Hadouken: <span class="key">C</span> &nbsp;|&nbsp;
+  Shinku Super (100%): <span class="key">V</span> &nbsp;|&nbsp;
+  Restart: <span class="key">SPACE</span>
+</div>
+
+<script>
+const SVG_NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("arena");
+
+function el(tag, attrs = {}, parent = null) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+// --- 1. SUZAKU CASTLE / DOJO STAGE ---
+const defs = el("defs", {}, svg);
+const skyGrad = el("linearGradient", { id: "sky", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+el("stop", { offset: "0%", "stop-color": "#191970" }, skyGrad);
+el("stop", { offset: "55%", "stop-color": "#b03a2e" }, skyGrad);
+el("stop", { offset: "100%", "stop-color": "#f39c12" }, skyGrad);
+
+const floorGrad = el("linearGradient", { id: "floor", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+el("stop", { offset: "0%", "stop-color": "#8d6e63" }, floorGrad);
+el("stop", { offset: "100%", "stop-color": "#4e342e" }, floorGrad);
+
+el("rect", { width: 900, height: 390, fill: "url(#sky)" }, svg);
+el("circle", { cx: 450, cy: 250, r: 95, fill: "#ffeb3b", opacity: 0.9 }, svg);
+// Japanese Castle Roof Silhouette
+el("polygon", { points: "160,390 250,230 650,230 740,390", fill: "#2c223e" }, svg);
+el("polygon", { points: "120,240 240,185 660,185 780,240", fill: "#1b1429" }, svg);
+el("polygon", { points: "220,185 320,130 580,130 680,185", fill: "#2c223e" }, svg);
+el("polygon", { points: "190,140 310,95 590,95 710,140", fill: "#140e1f" }, svg);
+
+// Wooden Dojo Floor
+el("rect", { y: 390, width: 900, height: 110, fill: "url(#floor)" }, svg);
+for (let x = -100; x <= 1000; x += 90) {
+  el("line", { x1: 450 + (x - 450) * 0.6, y1: 390, x2: x, y2: 500, stroke: "#3e2723", "stroke-width": 3 }, svg);
+}
+el("line", { x1: 0, y1: 390, x2: 900, y2: 390, stroke: "#d7ccc8", "stroke-width": 4 }, svg);
+
+// Wooden Pillars & Signboard
+[65, 835].forEach(x => {
+  el("rect", { x: x - 20, y: 20, width: 40, height: 370, fill: "#6d4c41", stroke: "#1b100d", "stroke-width": 3 }, svg);
+  el("rect", { x: x - 30, y: 365, width: 60, height: 25, fill: "#3e2723", stroke: "#1b100d", "stroke-width": 2 }, svg);
+});
+
+const entityLayer = el("g", { id: "entities" }, svg);
+const fxLayer = el("g", { id: "fx" }, svg);
+
+// --- 2. REAL ARCADE PIXEL-ART SVG SPRITE ENGINE ---
+// Each pixel block is rendered as crisp SVG <rect> elements inside http://www.w3.org/2000/svg
+const P = 4; // 4px per sprite pixel -> ~150px tall arcade fighter
+
+const PALETTES = {
+  ryu: {
+    'O': '#141418', // Dark arcade outline
+    'H': '#241811', // Dark brown/black hair
+    'h': '#4a3222', // Hair highlight
+    'R': '#d32f2f', // Red headband & gloves
+    'r': '#8e0000', // Dark red shade
+    'S': '#f1b88a', // Skin base
+    's': '#c9885b', // Skin shadow (muscles)
+    'L': '#ffdbb8', // Skin highlight
+    'G': '#f4f6f8', // White karate gi
+    'g': '#b8c2cc', // Gi fold shadow
+    'd': '#7f8c99', // Deep gi crease
+    'B': '#1c1c21', // Black belt
+    'b': '#3b3b45', // Belt highlight
+    'E': '#ffffff'  // Eye white
+  },
+  ken: {
+    'O': '#141418', // Dark arcade outline
+    'H': '#f4c430', // Blonde hair
+    'h': '#fff176', // Blonde highlight
+    'R': '#1c1c21', // Black headband & wrist tape
+    'r': '#3b3b45', // Dark shade
+    'S': '#f3bd91', // Skin base
+    's': '#cb8c5e', // Skin shadow
+    'L': '#ffdfc2', // Skin highlight
+    'G': '#d32f2f', // Crimson karate gi
+    'g': '#9a1b1b', // Crimson fold shadow
+    'd': '#630c0c', // Deep crimson crease
+    'B': '#1c1c21', // Black belt
+    'b': '#3b3b45', // Belt highlight
+    'E': '#ffffff'  // Eye white
+  }
+};
+
+// Detailed 16-bit Arcade Sprite Frames (Anchor at row 37, col 14)
+const SPRITE_FRAMES = {
+  idle1: [
+    ".........OOOOOO.............",
+    "........OHHHHHHO............",
+    ".......OHhHHHHhHO...........",
+    "......ORRRRRRRRRRO..........",
+    ".....ORrRRRRRRRRrRO.........",
+    "....ORr.OSSSSSSSO...........",
+    "........OSLSSSSsO...........",
+    "........OSLOEOsSO...........",
+    "........OSSSSssSO...........",
+    ".........OSSSSsO............",
+    ".......OOOGGGGOOO...........",
+    "......OGgGSSSSGgGO..........",
+    ".....OGgGGSssSGGgGO.........",
+    "....OSSOOGGssGGOOSSO........",
+    "...OSLSOOGGggGGOOSLSO.......",
+    "...OSsSOOGggggGOORRO........",
+    "....ORRO.OGggGO.ORrRO.......",
+    "....ORrROBBBBBB.OSSO........",
+    ".....OO.OBbBBBBbOO..........",
+    "........OGgGBBgGO...........",
+    ".......OGggGBBggGO..........",
+    "......OGggGGOOGggGO.........",
+    ".....OGggGGO..OGggGO........",
+    "....OGggGGO....OGggGO.......",
+    "....OGgGGO......OGgGGO......",
+    "...OGgGGO........OGgGGO.....",
+    "...OGgGO..........OGgGO.....",
+    "....OSSO..........OSSO......",
+    "...OSSLSO........OSSLSO.....",
+    "..OOSSSSO........OOSSSSO...."
+  ],
+  idle2: [
+    "............................",
+    ".........OOOOOO.............",
+    "........OHHHHHHO............",
+    ".......OHhHHHHhHO...........",
+    "......ORRRRRRRRRRO..........",
+    ".....ORrRRRRRRRRrRO.........",
+    "....ORr.OSSSSSSSO...........",
+    "........OSLSSSSsO...........",
+    "........OSLOEOsSO...........",
+    "........OSSSSssSO...........",
+    ".........OSSSSsO............",
+    ".......OOOGGGGOOO...........",
+    "......OGgGSSSSGgGO..........",
+    ".....OGgGGSssSGGgGO.........",
+    "....OSSOOGGssGGOOSSO........",
+    "...OSLSOOGGggGGOOSLSO.......",
+    "...OSsSOOGggggGOORRO........",
+    "....ORRO.OGggGO.ORrRO.......",
+    "....ORrROBBBBBB.OSSO........",
+    ".....OO.OBbBBBBbOO..........",
+    "........OGgGBBgGO...........",
+    ".......OGggGBBggGO..........",
+    "......OGggGGOOGggGO.........",
+    ".....OGggGGO..OGggGO........",
+    "....OGggGGO....OGggGGO......",
+    "....OGgGGO......OGgGGO......",
+    "...OGgGGO........OGgGGO.....",
+    "...OGgGO..........OGgGO.....",
+    "....OSSO..........OSSO......",
+    "..OOSSSSO........OOSSSSO...."
+  ],
+  walk: [
+    ".........OOOOOO.............",
+    "........OHHHHHHO............",
+    ".......OHhHHHHhHO...........",
+    "......ORRRRRRRRRRO..........",
+    ".....ORrRRRRRRRRrRO.........",
+    "....ORr.OSSSSSSSO...........",
+    "........OSLSSSSsO...........",
+    "........OSLOEOsSO...........",
+    "........OSSSSssSO...........",
+    ".........OSSSSsO............",
+    ".......OOOGGGGOOO...........",
+    "......OGgGSSSSGgGO..........",
+    ".....OGgGGSssSGGgGO.........",
+    ".....OSSOOGGssGGOSSO........",
+    "....OSLSOOGGggGGORRO........",
+    ".....ORROOGggggGOSSO........",
+    "......OO.OGggGO..OO.........",
+    ".........BBBBBB.............",
+    "........OBbBBBBbO...........",
+    ".......OGgGBBgGGO...........",
+    "......OGggGBBgggGO..........",
+    ".....OGggGGO.OGggGO.........",
+    "....OGggGGO...OGggGO........",
+    "...OGggGGO.....OGggGO.......",
+    "..OGgGGO........OGgGGO......",
+    "..OGgGO..........OGgGO......",
+    "...OSSO...........OSSO......",
+    "..OSSLSO.........OSSLSO.....",
+    ".OOSSSSO........OOSSSSO.....",
+    "............................",
+  ],
+  crouch: [
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    ".........OOOOOO.............",
+    "........OHHHHHHO............",
+    ".......OHhHHHHhHO...........",
+    "......ORRRRRRRRRRO..........",
+    ".....ORrRRRRRRRRrRO.........",
+    "....ORr.OSSSSSSSO...........",
+    "........OSLSSSSsO...........",
+    "........OSLOEOsSO...........",
+    "........OSSSSssSO...........",
+    ".......OOOGGGGOOO...........",
+    "......OGgGSSSSGgGO..........",
+    ".....OSSOOGGssGGOORRO.......",
+    "....OSLSOOGGggGGOORrRO......",
+    "....ORRO.BBBBBB..OSSO.......",
+    ".....OO.OBbBBBBbO...........",
+    "......OOGggGBBgggGOO........",
+    ".....OGgggGGOOOGgggGO.......",
+    "....OGgggGO....OGgggGO......",
+    "....OGgGGO......OGgGGO......",
+    ".....OSSO........OSSO.......",
+    "....OSSLSO......OSSLSO......",
+    "...OOSSSSO.....OOSSSSO......",
+    "............................",
+  ],
+  punch: [
+    ".........OOOOOO.............",
+    "........OHHHHHHO............",
+    ".......OHhHHHHhHO...........",
+    "......ORRRRRRRRRRO..........",
+    ".....ORrRRRRRRRRrRO.........",
+    "....ORr.OSSSSSSSO...........",
+    "........OSLSSSSsO...........",
+    "........OSLOEOsSO...........",
+    "........OSSSSssSO...........",
+    ".........OSSSSsO............",
+    ".......OOOGGGGOOOOOOOOO.....",
+    "......OGgGSSSSGSSSSSLSOOO...",
+    ".....OGgGGSssSGSSSSssSORRO..",
+    "....OSSOOGGssGGOOOOOOOORrRO.",
+    "...OSLSOOGGggGGO.......OOOO.",
+    "...ORRO.OGggggGO............",
+    "....OO..OGggGO..............",
+    "........BBBBBB..............",
+    ".......OBbBBBBbO............",
+    "......OGgGBBgGGO............",
+    ".....OGggGBBgggGO...........",
+    "....OGggGGO.OGggGO..........",
+    "...OGggGGO...OGggGO.........",
+    "..OGgGGO......OGgGGO........",
+    ".OGgGO.........OGgGGO.......",
+    ".OSSO...........OGgGO.......",
+    "OSSLSO...........OSSO.......",
+    "OSSSSO..........OSSLSO......",
+    "................OOSSSSO.....",
+    "............................",
+  ],
+  kick: [
+    ".........OOOOOO.............",
+    "........OHHHHHHO............",
+    ".......OHhHHHHhHO...........",
+    "......ORRRRRRRRRRO..........",
+    ".....ORrRRRRRRRRrRO.........",
+    "....ORr.OSSSSSSSO...........",
+    "........OSLSSSSsO...........",
+    "........OSLOEOsSO...........",
+    "........OSSSSssSO...........",
+    ".........OSSSSsO............",
+    "......OOOGGGGOOO............",
+    ".....OGgGSSSSGgGO...........",
+    "....OSSOOGGssGGOSSO.........",
+    "...OSLSOOGGggGGORRO.........",
+    "...ORRO.OGggggGOOO..........",
+    "....OO..BBBBBB..............",
+    ".......OBbBBBBbOOOOOOOO.....",
+    "......OGgGBBgGGGGGGGGGOOO...",
+    ".....OGggGBBggggggggggGSSO..",
+    "....OGggGGOOOOOOOOOOOOSSLSO.",
+    "...OGggGGO............OSSSSO",
+    "..OGgGGO...............OOOO.",
+    ".OGgGGO.....................",
+    ".OGgGO......................",
+    "..OSSO......................",
+    ".OSSLSO.....................",
+    "OOSSSSO.....................",
+    "............................",
+    "............................",
+    "............................",
+  ],
+  hadouken: [
+    ".........OOOOOO.............",
+    "........OHHHHHHO............",
+    ".......OHhHHHHhHO...........",
+    "......ORRRRRRRRRRO..........",
+    ".....ORrRRRRRRRRrRO.........",
+    "....ORr.OSSSSSSSO...........",
+    "........OSLSSSSsO...........",
+    "........OSLOEOsSO...........",
+    "........OSSSSssSO...........",
+    ".........OSSSSsO............",
+    ".......OOOGGGGOOOOOOO.......",
+    "......OGgGSSSSGSSSSSOOO.....",
+    ".....OGgGGSssSGSSSSsORRO....",
+    "....OGgGOOGGssGSSSSsORrRO...",
+    ".....OO.OGGggGGOOOOOOSSO....",
+    "........OGggggGO....ORRO....",
+    "........OGggGO......ORrRO...",
+    "........BBBBBB.......OOOO...",
+    ".......OBbBBBBbO............",
+    "......OGgGBBgGGO............",
+    ".....OGggGBBgggGO...........",
+    "....OGggGGO.OGggGO..........",
+    "...OGggGGO...OGggGO.........",
+    "..OGgGGO......OGgGGO........",
+    ".OGgGO.........OGgGGO.......",
+    ".OSSO...........OGgGO.......",
+    "OSSLSO...........OSSO.......",
+    "OSSSSO..........OSSLSO......",
+    "................OOSSSSO.....",
+    "............................",
+  ],
+  hurt: [
+    "......OOOOOO................",
+    ".....OHHHHHHO...............",
+    "....OHhHHHHhHO..............",
+    "...ORRRRRRRRRRO.............",
+    "..ORrRRRRRRRRrRO............",
+    ".ORr..OSSSSSSSO.............",
+    "......OSLSSSSsO.............",
+    "......OSLOOOOsSO............",
+    "......OSSSSssSO.............",
+    ".......OSSSSsO..............",
+    ".....OOOGGGGOOO.............",
+    "....OGgGSSSSGgGO............",
+    "...OSSOOGGssGGOSSO..........",
+    "..OSLSOOGGggGGOSLSO.........",
+    "..ORRO.OGggggGOORRO.........",
+    "...OO..OGggGO...OO..........",
+    ".......BBBBBB...............",
+    "......OBbBBBBbO.............",
+    ".....OGgGBBgGGO.............",
+    "....OGggGBBgggGO............",
+    "...OGggGGO.OGggGO...........",
+    "..OGggGGO...OGggGO..........",
+    ".OGgGGO......OGgGGO.........",
+    ".OGgGO........OGgGO.........",
+    "..OSSO.........OSSO.........",
+    ".OSSLSO.......OSSLSO........",
+    "OOSSSSO......OOSSSSO........",
+    "............................",
+    "............................",
+    "............................",
+  ],
+  ko: [
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "............................",
+    "....OOOOOO..................",
+    "...OHHHHHHO...OOOOOO........",
+    "..ORRRRRRRROOOGGGGGGGOOOOO..",
+    "..OSSSSSSSOOGgGGGGGGgGggGGO.",
+    "..OSLOOOOsOOGgGBBGGGgGggGGOO",
+    "...OSSSSsOOOGgGBBGGGgGggGSSO",
+    "....OOOOOO.OOOOOOOOOOOOOOOO.",
+    "............................",
+    "............................",
+  ]
+};
+
+function buildPixelFrameGroup(frameRows, palette) {
+  const g = el("g", {});
+  const anchorX = 11;
+  const anchorY = 29;
+  for (let r = 0; r < frameRows.length; r++) {
+    const row = frameRows[r];
+    let c = 0;
+    while (c < row.length) {
+      const ch = row[c];
+      if (ch === '.' || !palette[ch]) {
+        c++;
+        continue;
+      }
+      // Run-length merge horizontal pixels of same color for high FPS SVG performance
+      let span = 1;
+      while (c + span < row.length && row[c + span] === ch) {
+        span++;
+      }
+      el("rect", {
+        x: (c - anchorX) * P,
+        y: (r - anchorY) * P,
+        width: span * P,
+        height: P,
+        fill: palette[ch]
+      }, g);
+      c += span;
+    }
+  }
+  return g;
+}
+
+function createRealFighterSprite(paletteKey) {
+  const root = el("g", {}, entityLayer);
+  const shadow = el("ellipse", { cx: 0, cy: 2, rx: 46, ry: 11, fill: "rgba(0,0,0,0.5)" }, root);
+  const frameHolder = el("g", {}, root);
+  const palette = PALETTES[paletteKey];
+  const frames = {};
+
+  for (const [name, rows] of Object.entries(SPRITE_FRAMES)) {
+    const fg = buildPixelFrameGroup(rows, palette);
+    fg.style.display = "none";
+    frameHolder.appendChild(fg);
+    frames[name] = fg;
+  }
+
+  let currentFrame = "idle1";
+  frames[currentFrame].style.display = "block";
+
+  return {
+    root,
+    shadow,
+    setFrame(name) {
+      if (currentFrame === name || !frames[name]) return;
+      frames[currentFrame].style.display = "none";
+      frames[name].style.display = "block";
+      currentFrame = name;
+    }
+  };
+}
+
+// --- 3. GAME STATE & FIGHTERS ---
+const GROUND_Y = 445;
+const keys = {};
+let timer = 99;
+let gameOver = false;
+const fireballs = [];
+
+const p1 = {
+  name: "RYU", x: 240, y: GROUND_Y, vx: 0, vy: 0, facing: 1,
+  hp: 100, superMeter: 0, state: "idle", stateTimer: 0, hitDone: false,
+  sprite: createRealFighterSprite("ryu"),
+  hpEl: document.getElementById("p1-hp"),
+  superEl: document.getElementById("p1-super"),
+  superBg: document.getElementById("p1-super-bg")
+};
+
+const p2 = {
+  name: "KEN", x: 660, y: GROUND_Y, vx: 0, vy: 0, facing: -1,
+  hp: 100, superMeter: 0, state: "idle", stateTimer: 0, hitDone: false,
+  sprite: createRealFighterSprite("ken"),
+  hpEl: document.getElementById("p2-hp"),
+  superEl: document.getElementById("p2-super"),
+  superBg: document.getElementById("p2-super-bg")
+};
+
+window.addEventListener("keydown", e => {
+  keys[e.code] = true;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+    e.preventDefault();
+  }
+  if (gameOver && e.code === "Space") resetGame();
+});
+window.addEventListener("keyup", e => keys[e.code] = false);
+
+function resetGame() {
+  p1.x = 240; p1.y = GROUND_Y; p1.hp = 100; p1.superMeter = 0; p1.state = "idle";
+  p2.x = 660; p2.y = GROUND_Y; p2.hp = 100; p2.superMeter = 0; p2.state = "idle";
+  fireballs.forEach(f => f.el.remove());
+  fireballs.length = 0;
+  timer = 99;
+  gameOver = false;
+  showBanner("FIGHT!", 900);
+}
+
+function showBanner(text, duration = 0) {
+  const b = document.getElementById("banner");
+  b.textContent = text;
+  b.style.display = "block";
+  if (duration > 0) setTimeout(() => { if (!gameOver) b.style.display = "none"; }, duration);
+}
+showBanner("FIGHT!", 1000);
+
+// --- 4. COMBAT & ARCADE PROJECTILE FX ---
+function spawnHitSpark(x, y, blocked = false, superHit = false) {
+  const g = el("g", { transform: `translate(${x}, ${y})` }, fxLayer);
+  const c1 = blocked ? "#29b6f6" : (superHit ? "#00e5ff" : "#ffeb3b");
+  const c2 = blocked ? "#e1f5fe" : "#ff3d00";
+  const scale = superHit ? 1.5 : 1;
+  el("polygon", {
+    points: "0,-32 9,-9 32,0 9,9 0,32 -9,9 -32,0 -9,-9",
+    fill: c1, stroke: c2, "stroke-width": 3,
+    transform: `scale(${scale})`
+  }, g);
+  el("circle", { r: 10 * scale, fill: "#ffffff" }, g);
+  setTimeout(() => g.remove(), 140);
+}
+
+function spawnHadouken(fighter, isSuper = false) {
+  const g = el("g", {}, fxLayer);
+  const scale = isSuper ? 1.65 : 1;
+  const outer = isSuper ? "#ff6d00" : "#0288d1";
+  const mid = isSuper ? "#ffea00" : "#4fc3f7";
+
+  // Arcade energy ball + trailing energy tongues
+  el("polygon", { points: "-45,-12 -15,-18 -15,18 -45,12 -32,0", fill: outer, opacity: 0.85, transform: `scale(${scale})` }, g);
+  el("ellipse", { cx: 0, cy: 0, rx: 26 * scale, ry: 18 * scale, fill: outer }, g);
+  el("ellipse", { cx: 5 * scale, cy: 0, rx: 17 * scale, ry: 12 * scale, fill: mid }, g);
+  el("circle", { cx: 9 * scale, cy: 0, r: 8 * scale, fill: "#ffffff" }, g);
+
+  fireballs.push({
+    owner: fighter,
+    isSuper,
+    x: fighter.x + fighter.facing * 65,
+    y: fighter.y - 68,
+    vx: fighter.facing * (isSuper ? 13 : 9.5),
+    el: g
+  });
+}
+
+function triggerAttack(f, type) {
+  if (!["idle", "walk", "crouch"].includes(f.state)) return;
+  if (type === "super" && f.superMeter < 100) return;
+
+  f.state = type;
+  f.hitDone = false;
+  if (type === "punch") {
+    f.stateTimer = 16;
+  } else if (type === "kick") {
+    f.stateTimer = 22;
+  } else if (type === "hadouken") {
+    f.stateTimer = 26;
+    f.superMeter = Math.min(100, f.superMeter + 12);
+    spawnHadouken(f, false);
+  } else if (type === "super") {
+    f.stateTimer = 34;
+    f.superMeter = 0;
+    spawnHadouken(f, true);
+  }
+}
+
+function isBlocking(defender) {
+  if (defender.state === "crouch") return true;
+  if (defender === p1) {
+    return (defender.facing === 1 && keys["ArrowLeft"]) || (defender.facing === -1 && keys["ArrowRight"]);
+  }
+  return false;
+}
+
+function dealDamage(attacker, defender, amount, reach, hitYOffset) {
+  if (attacker.hitDone) return;
+  const dx = (defender.x - attacker.x) * attacker.facing;
+  const dy = Math.abs(defender.y - attacker.y);
+  if (dx > 0 && dx < reach && dy < 75) {
+    attacker.hitDone = true;
+    const blocked = isBlocking(defender);
+    const finalDmg = blocked ? Math.ceil(amount * 0.2) : amount;
+    defender.hp = Math.max(0, defender.hp - finalDmg);
+    attacker.superMeter = Math.min(100, attacker.superMeter + (blocked ? 8 : 18));
+    defender.superMeter = Math.min(100, defender.superMeter + 10);
+    defender.vx = attacker.facing * (blocked ? 4.5 : 10);
+
+    if (!blocked) {
+      defender.state = "hurt";
+      defender.stateTimer = 14;
+    }
+    spawnHitSpark(defender.x - defender.facing * 12, defender.y - hitYOffset, blocked, false);
+  }
+}
+
+// --- 5. CONTROLS (ARROWS + Z, X, C, V) & CPU AI ---
+function handleControls() {
+  if (gameOver) return;
+
+  // Player 1
+  if (["idle", "walk", "crouch"].includes(p1.state)) {
+    p1.vx = 0;
+    if (keys["ArrowDown"] && p1.y >= GROUND_Y) {
+      p1.state = "crouch";
+    } else {
+      if (p1.state === "crouch") p1.state = "idle";
+      if (keys["ArrowLeft"]) { p1.vx = -5.5; if (p1.y >= GROUND_Y) p1.state = "walk"; }
+      if (keys["ArrowRight"]) { p1.vx = 5.5; if (p1.y >= GROUND_Y) p1.state = "walk"; }
+      if (!keys["ArrowLeft"] && !keys["ArrowRight"] && p1.y >= GROUND_Y) p1.state = "idle";
+      if (keys["ArrowUp"] && p1.y >= GROUND_Y) { p1.vy = -17.5; p1.state = "jump"; }
+    }
+    if (keys["KeyZ"]) triggerAttack(p1, "punch");
+    if (keys["KeyX"]) triggerAttack(p1, "kick");
+    if (keys["KeyC"]) triggerAttack(p1, "hadouken");
+    if (keys["KeyV"]) triggerAttack(p1, "super");
+  }
+
+  // Player 2 (CPU AI)
+  if (["idle", "walk"].includes(p2.state)) {
+    const dist = Math.abs(p1.x - p2.x);
+    p2.vx = 0;
+    if (p2.superMeter >= 100 && dist > 180 && Math.random() < 0.04) {
+      triggerAttack(p2, "super");
+    } else if (dist > 115) {
+      p2.vx = p2.facing * 4.4;
+      p2.state = "walk";
+      if (Math.random() < 0.018 && dist > 250) triggerAttack(p2, "hadouken");
+    } else {
+      p2.state = "idle";
+      const r = Math.random();
+      if (r < 0.045) triggerAttack(p2, "punch");
+      else if (r < 0.08) triggerAttack(p2, "kick");
+    }
+  }
+}
+
+// --- 6. PHYSICS & SPRITE FRAME SELECTION ---
+let tick = 0;
+function updateFighter(f, opponent) {
+  if (f.y >= GROUND_Y && ["idle", "walk", "crouch"].includes(f.state)) {
+    f.facing = opponent.x >= f.x ? 1 : -1;
+  }
+
+  f.x += f.vx;
+  f.y += f.vy;
+  if (f.y < GROUND_Y) {
+    f.vy += 0.85;
+  } else {
+    f.y = GROUND_Y;
+    f.vy = 0;
+    if (f.state === "jump") f.state = "idle";
+  }
+
+  f.x = Math.max(60, Math.min(840, f.x));
+
+  if (f.stateTimer > 0) {
+    f.stateTimer--;
+    if (f.state === "punch" && f.stateTimer === 9) dealDamage(f, opponent, 8, 95, 78);
+    if (f.state === "kick" && f.stateTimer === 12) dealDamage(f, opponent, 12, 115, 55);
+    if (f.stateTimer === 0) f.state = "idle";
+  }
+
+  // Position SVG Sprite Group
+  f.sprite.root.setAttribute("transform", `translate(${f.x}, ${f.y}) scale(${f.facing}, 1)`);
+  f.sprite.shadow.setAttribute("transform", `translate(0, ${GROUND_Y - f.y})`);
+
+  // Select Crisp Arcade Frame
+  if (f.hp <= 0) {
+    f.sprite.setFrame("ko");
+  } else if (f.state === "hurt") {
+    f.sprite.setFrame("hurt");
+  } else if (f.state === "punch") {
+    f.sprite.setFrame("punch");
+  } else if (f.state === "kick") {
+    f.sprite.setFrame("kick");
+  } else if (f.state === "hadouken" || f.state === "super") {
+    f.sprite.setFrame("hadouken");
+  } else if (f.state === "crouch") {
+    f.sprite.setFrame("crouch");
+  } else if (f.state === "walk" || f.state === "jump") {
+    f.sprite.setFrame(Math.floor(tick / 8) % 2 === 0 ? "walk" : "idle1");
+  } else {
+    f.sprite.setFrame(Math.floor(tick / 14) % 2 === 0 ? "idle1" : "idle2");
+  }
+
+  // Update HUD Bars
+  f.hpEl.style.width = f.hp + "%";
+  f.superEl.style.width = f.superMeter + "%";
+  if (f.superMeter >= 100) f.superBg.classList.add("super-ready");
+  else f.superBg.classList.remove("super-ready");
+}
+
+function updateFireballs() {
+  for (let i = fireballs.length - 1; i >= 0; i--) {
+    const fb = fireballs[i];
+    fb.x += fb.vx;
+    fb.el.setAttribute("transform", `translate(${fb.x}, ${fb.y}) scale(${fb.vx > 0 ? 1 : -1}, 1)`);
+
+    const target = fb.owner === p1 ? p2 : p1;
+    const hitRadius = fb.isSuper ? 56 : 42;
+    if (Math.abs(fb.x - target.x) < hitRadius && Math.abs(fb.y - (target.y - 65)) < 68) {
+      const blocked = isBlocking(target);
+      const baseDmg = fb.isSuper ? 26 : 13;
+      const finalDmg = blocked ? Math.ceil(baseDmg * 0.25) : baseDmg;
+
+      target.hp = Math.max(0, target.hp - finalDmg);
+      target.vx = (fb.vx > 0 ? 1 : -1) * (fb.isSuper ? 14 : 7);
+      if (!blocked) {
+        target.state = "hurt";
+        target.stateTimer = fb.isSuper ? 20 : 13;
+      }
+      spawnHitSpark(fb.x, fb.y, blocked, fb.isSuper);
+      fb.el.remove();
+      fireballs.splice(i, 1);
+      continue;
+    }
+    if (fb.x < -70 || fb.x > 970) {
+      fb.el.remove();
+      fireballs.splice(i, 1);
+    }
+  }
+}
+
+// --- 7. MAIN GAME LOOP ---
+setInterval(() => {
+  if (!gameOver && timer > 0) {
+    timer--;
+    document.getElementById("timer").textContent = timer;
+  }
+}, 1000);
+
+function loop() {
+  tick++;
+  handleControls();
+  updateFighter(p1, p2);
+  updateFighter(p2, p1);
+  updateFireballs();
+
+  if (!gameOver && (p1.hp <= 0 || p2.hp <= 0 || timer <= 0)) {
+    gameOver = true;
+    const winner = p1.hp > p2.hp ? "RYU WINS!" : (p2.hp > p1.hp ? "KEN WINS!" : "DRAW!");
+    showBanner(`${winner} (SPACE)`);
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

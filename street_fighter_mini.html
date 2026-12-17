@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Street Fighter II Mini</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #111;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 30px rgba(255, 0, 0, 0.4);
+            border: 4px solid #333;
+            background: #000;
+        }
+        canvas {
+            display: block;
+            background: #000;
+        }
+        #ui-overlay {
+            position: absolute;
+            top: 15px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 30px;
+            box-sizing: border-box;
+            pointer-events: none;
+        }
+        .hud-bar {
+            width: 40%;
+            height: 24px;
+            background: #555;
+            border: 2px solid #fff;
+            position: relative;
+            box-sizing: border-box;
+        }
+        .hud-fill {
+            height: 100%;
+            background: #ffcc00;
+            width: 100%;
+            transition: width 0.1s ease-out;
+        }
+        #player-hud {
+            transform: skewX(-15deg);
+        }
+        #enemy-hud {
+            transform: skewX(15deg);
+        }
+        #enemy-fill {
+            float: right;
+            background: #ffcc00;
+        }
+        .player-label {
+            position: absolute;
+            top: -22px;
+            font-weight: bold;
+            font-size: 16px;
+            text-shadow: 2px 2px #000;
+        }
+        #p1-label { left: 0; color: #ff3333; }
+        #p2-label { right: 0; color: #3333ff; }
+        
+        #timer {
+            font-size: 32px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 2px 2px #000;
+            margin-top: -5px;
+        }
+
+        #screen-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.75);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+            z-index: 10;
+        }
+        #screen-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #screen-overlay h1 {
+            font-size: 48px;
+            margin-bottom: 20px;
+            color: #ff3333;
+            text-shadow: 3px 3px #000;
+            letter-spacing: 2px;
+        }
+        #screen-overlay button {
+            background: #ffcc00;
+            color: #000;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 4px #cc9900;
+            border-radius: 4px;
+        }
+        #screen-overlay button:hover {
+            background: #ffe066;
+        }
+        #screen-overlay button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px #cc9900;
+        }
+        .controls-hint {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #aaa;
+            text-align: center;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- HUD Overlay -->
+        <div id="ui-overlay">
+            <div id="player-hud" class="hud-bar">
+                <span id="p1-label" class="player-label">RYU</span>
+                <div id="player-fill" class="hud-fill"></div>
+            </div>
+            <div id="timer">99</div>
+            <div id="enemy-hud" class="hud-bar">
+                <span id="p2-label" class="player-label">KEN</span>
+                <div id="enemy-fill" class="hud-fill"></div>
+            </div>
+        </div>
+
+        <!-- End / Restart Screen -->
+        <div id="screen-overlay">
+            <h1 id="result-title">YOU WIN</h1>
+            <button id="restart-btn">PLAY AGAIN</button>
+        </div>
+
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+    </div>
+
+    <div class="controls-hint">
+        <strong>CONTROLS:</strong> ARROWS = Move / Jump / Crouch | <strong>Z</strong> = Punch | <strong>X</strong> = Kick
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const timerElement = document.getElementById('timer');
+        const playerFill = document.getElementById('player-fill');
+        const enemyFill = document.getElementById('enemy-fill');
+        const screenOverlay = document.getElementById('screen-overlay');
+        const resultTitle = document.getElementById('result-title');
+        const restartBtn = document.getElementById('restart-btn');
+
+        // Game Configuration & Engine States
+        const GRAVITY = 0.6;
+        const GROUND_Y = 340;
+        let gameActive = true;
+        let gameTime = 99;
+        let timerInterval;
+
+        // Key Input Listeners
+        const keys = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            ArrowUp: false,
+            ArrowDown: false,
+            z: false,
+            x: false
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+            if (e.key.toLowerCase() === 'z') keys.z = true;
+            if (e.key.toLowerCase() === 'x') keys.x = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+            if (e.key.toLowerCase() === 'z') keys.z = false;
+            if (e.key.toLowerCase() === 'x') keys.x = false;
+        });
+
+        // Procedural Animation Frame Generator for Muscle/Limb Positions (Street Fighter Fluid Look)
+        class Fighter {
+            constructor(x, side, color, headColor) {
+                this.x = x;
+                this.y = GROUND_Y;
+                this.vx = 0;
+                this.vy = 0;
+                this.width = 60;
+                this.height = 110;
+                this.side = side; // 1 = facing right, -1 = facing left
+                this.color = color;
+                this.headColor = headColor;
+                this.health = 100;
+                
+                // State Tracking
+                this.state = 'idle'; // 'idle', 'walk', 'crouch', 'jump', 'punch', 'kick', 'hit', 'dead'
+                this.stateTimer = 0;
+                this.isGrounded = true;
+                
+                // Hitbox tracking for precise validation
+                this.attackHitbox = null;
+            }
+
+            update(opponent) {
+                // Direction facing logic
+                if (this.state !== 'dead' && this.health > 0) {
+                    this.side = (this.x < opponent.x) ? 1 : -1;
+                }
+
+                // Physics application
+                this.y += this.vy;
+                this.x += this.vx;
+
+                if (this.y >= GROUND_Y) {
+                    this.y = GROUND_Y;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                    if (this.state === 'jump') this.state = 'idle';
+                } else {
+                    this.vy += GRAVITY;
+                    this.isGrounded = false;
+                }
+
+                // Screen boundary constraints
+                if (this.x < 30) this.x = 30;
+                if (this.x > canvas.width - 30) this.x = canvas.width - 30;
+
+                // State timeout counts
+                if (this.stateTimer > 0) {
+                    this.stateTimer--;
+                    if (this.stateTimer === 0 && ['punch', 'kick', 'hit'].includes(this.state)) {
+                        this.state = this.isGrounded ? 'idle' : 'jump';
+                    }
+                }
+
+                // Zero-out horizontal movement decays
+                if (this.isGrounded && !['walk', 'hit'].includes(this.state)) {
+                    this.vx *= 0.8;
+                }
+            }
+
+            performAttack(type) {
+                if (['punch', 'kick', 'hit', 'dead'].includes(this.state)) return;
+                this.state = type;
+                this.stateTimer = 18; // duration frames
+                this.vx = 0; // stop moving forward during ground execution
+            }
+
+            takeDamage(amount) {
+                if (this.state === 'dead') return;
+                this.health -= amount;
+                if (this.health <= 0) {
+                    this.health = 0;
+                    this.state = 'dead';
+                    this.stateTimer = 999;
+                    this.vx = -this.side * 3; // knock back dead drop
+                } else {
+                    this.state = 'hit';
+                    this.stateTimer = 15;
+                    this.vx = -this.side * 4; // hit push-back animation physics
+                }
+            }
+
+            draw(animTick) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.scale(this.side, 1);
+
+                // Fluid procedural animation calculation values based on cycles
+                let bob = Math.sin(animTick * 0.15) * 3;
+                let limbCycle = Math.sin(animTick * 0.25);
+
+                // Default positions assuming 'idle' state
+                let bodyH = this.height;
+                let bodyY = -bodyH;
+                let headY = bodyY - 18;
+                let legL_X = -12, legL_Y = 0;
+                let legR_X = 12, legR_Y = 0;
+                let armF_X = 20, armF_Y = bodyY + 35;
+                let armB_X = -15, armB_Y = bodyY + 30;
+
+                // Alter anatomy matrices by state machine safely
+                if (this.state === 'crouch') {
+                    bodyY += 30;
+                    headY += 25;
+                    legL_X -= 8; legR_X += 8;
+                    armF_Y += 20; armB_Y += 20;
+                } else if (this.state === 'jump') {
+                    bob = 0;
+                    legL_Y = -10; legR_Y = -5;
+                    armF_Y -= 10;
+                } else if (this.state === 'walk') {
+                    legL_X += limbCycle * 12;
+                    legR_X -= limbCycle * 12;
+                    bob = Math.abs(limbCycle) * -4;
+                } else if (this.state === 'punch') {
+                    let progress = (18 - this.stateTimer) / 18;
+                    // Punch extension mapping profile
+                    let ext = progress < 0.5 ? progress * 2 : (1 - progress) * 2;
+                    armF_X += ext * 45;
+                    armF_Y -= ext * 10;
+                    // Define actionable hit area
+                    this.attackHitbox = { x: this.x + (this.side * 10), y: this.y + bodyY + 20, w: 45, h: 20 };
+                } else if (this.state === 'kick') {
+                    let progress = (18 - this.stateTimer) / 18;
+                    // Classic Street Fighter leg sweep / extended sidekick look
+                    let ext = progress < 0.5 ? progress * 2 : (1 - progress) * 2;
+                    legR_X += ext * 55;
+                    legR_Y -= ext * 25;
+                    this.attackHitbox = { x: this.x + (this.side * 15), y: this.y + bodyY + 60, w: 55, h: 25 };
+                } else if (this.state === 'hit') {
+                    bob = 0;
+                    headY += 5;
+                    armF_X -= 10; armF_Y -= 15;
+                    ctx.rotate(-0.08);
+                } else if (this.state === 'dead') {
+                    ctx.rotate(-Math.PI / 2.3); // Drop flat onto surface frame mechanics
+                    bodyY += 20; headY += 20;
+                }
+
+                // DRAW BODY PARTS (Realistic Proportional Layering)
+                // Back Arm
+                ctx.fillStyle = this.color;
+                ctx.fillRect(armB_X, armB_Y + bob, 14, 30);
+                
+                // Legs
+                ctx.fillStyle = '#222'; // pants coloring structure
+                ctx.fillRect(legL_X, bodyY + 70 + (this.state==='crouch'?10:0), 16, 40 + legL_Y);
+                ctx.fillRect(legR_X, bodyY + 70 + (this.state==='crouch'?10:0), 16, 40 + legR_Y);
+
+                // Torso / Gi
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-18, bodyY + bob, 36, 75);
+
+                // Belt Detail
+                ctx.fillStyle = '#000';
+                ctx.fillRect(-19, bodyY + 50 + bob, 38, 7);
+
+                // Head & Iconic Headband/Hair Accents
+                ctx.fillStyle = this.headColor; // Skin Tone
+                ctx.fillRect(-13, headY + bob, 24, 24);
+                ctx.fillStyle = this.color === '#fff' ? '#cc0000' : '#111'; // Ryu Red / Ken Dark Hair
+                ctx.fillRect(-15, headY - 3 + bob, 27, 7);
+
+                // Front Arm / Guard Position
+                ctx.fillStyle = this.color;
+                ctx.fillRect(armF_X - 5, armF_Y + bob, 15, 32);
+
+                ctx.restore();
+            }
+        }
+
+        // Initialize Fighting Entities
+        const player = new Fighter(250, 1, '#fff', '#ffdbac'); // Ryu (White Gi)
+        const enemy = new Fighter(550, -1, '#cc0000', '#f1c27d'); // Ken (Red Gi)
+
+        function checkCollision(f1, f2) {
+            if (!f1.attackHitbox || !['punch', 'kick'].includes(f1.state)) return;
+            
+            // Reconstruct hit box globally based on vector context
+            let hx = f1.side === 1 ? f1.attackHitbox.x : f1.attackHitbox.x - f1.attackHitbox.w;
+            let hy = f1.attackHitbox.y;
+            let hw = f1.attackHitbox.w;
+            let hh = f1.attackHitbox.h;
+
+            // Target physical body bounding parameters
+            let tx = f2.x - f2.width / 2;
+            let ty = f2.y - f2.height;
+            let tw = f2.width;
+            let th = f2.height;
+
+            if (hx < tx + tw && hx + hw > tx && hy < ty + th && hy + hh > ty) {
+                let damage = f1.state === 'kick' ? 12 : 8; // Kicks pack heavy hit damage specs
+                f2.takeDamage(damage);
+                f1.attackHitbox = null; // Consume strike sequence flag
+            }
+        }
+
+        // Computer AI Logic Mapping Engine
+        function runAI() {
+            if (!gameActive || enemy.state === 'dead' || enemy.state === 'hit') return;
+
+            let distance = Math.abs(player.x - enemy.x);
+            let rnd = Math.random();
+
+            if (distance > 110) {
+                // Advance closer to player track line
+                enemy.state = 'walk';
+                enemy.vx = enemy.side * 2.2;
+                
+                // Random jumping mechanic overlay
+                if (rnd < 0.015 && enemy.isGrounded) {
+                    enemy.state = 'jump';
+                    enemy.vy = -12;
+                }
+            } else {
+                // Core Close Range Engagement AI Logic
+                enemy.vx = 0;
+                if (rnd < 0.07) {
+                    enemy.performAttack(Math.random() > 0.4 ? 'punch' : 'kick');
+                } else if (rnd < 0.09) {
+                    enemy.state = 'crouch';
+                } else if (rnd < 0.12) {
+                    enemy.state = 'idle';
+                }
+            }
+        }
+
+        // Read Local User Input Structs
+        function handlePlayerInput() {
+            if (!gameActive || player.state === 'dead' || player.state === 'hit') return;
+
+            // Combat states restrict processing coordinate displacements
+            if (['punch', 'kick'].includes(player.state)) return;
+
+            // Attack Commands Priority Allocation
+            if (keys.z) {
+                player.performAttack('punch');
+                return;
+            }
+            if (keys.x) {
+                player.performAttack('kick');
+                return;
+            }
+
+            // Directional Movement Mapping Matrix
+            if (keys.ArrowLeft) {
+                player.vx = -3.5;
+                if (player.isGrounded) player.state = 'walk';
+            } else if (keys.ArrowRight) {
+                player.vx = 3.5;
+                if (player.isGrounded) player.state = 'walk';
+            } else {
+                player.vx = 0;
+                if (player.isGrounded) player.state = 'idle';
+            }
+
+            // Crouch Context Triggering
+            if (keys.ArrowDown && player.isGrounded) {
+                player.state = 'crouch';
+                player.vx = 0;
+            }
+
+            // Jump Up Trigger Execution
+            if (keys.ArrowUp && player.isGrounded) {
+                player.state = 'jump';
+                player.vy = -13.5;
+            }
+        }
+
+        // Draw Parallax Street Fighter Background Grid Structure
+        function drawBackground() {
+            // Sky Gradient
+            let skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+            skyGrad.addColorStop(0, '#1a3366');
+            skyGrad.addColorStop(0.7, '#3366cc');
+            skyGrad.addColorStop(1, '#ff9933');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, canvas.width, GROUND_Y);
+
+            // Dojo/Fighter Traditional Ground Tiling Mat
+            ctx.fillStyle = '#663300';
+            ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+
+            // Shading floor perspective dynamic horizontal stripes
+            ctx.fillStyle = '#4d2600';
+            for (let i = GROUND_Y; i < canvas.height; i += 15) {
+                ctx.fillRect(0, i, canvas.width, 4);
+            }
+            
+            // Distant Mountains/Walls silhouette styling context
+            ctx.fillStyle = '#1c2d5a';
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND_Y);
+            ctx.lineTo(150, 180);
+            ctx.lineTo(320, GROUND_Y);
+            ctx.lineTo(500, 220);
+            ctx.lineTo(680, GROUND_Y);
+            ctx.fill();
+        }
+
+        function updateHUD() {
+            playerFill.style.width = player.health + '%';
+            enemyFill.style.width = enemy.health + '%';
+            timerElement.textContent = gameTime;
+        }
+
+        function checkMatchEnd() {
+            if (!gameActive) return;
+
+            if (player.health <= 0 || enemy.health <= 0 || gameTime <= 0) {
+                gameActive = false;
+                clearInterval(timerInterval);
+                
+                // Configure terminal condition screen
+                if (player.health === enemy.health) {
+                    resultTitle.textContent = "DRAW GAME";
+                    resultTitle.style.color = "#aaaaaa";
+                } else if (player.health > enemy.health) {
+                    resultTitle.textContent = "YOU WIN";
+                    resultTitle.style.color = "#33ff33";
+                } else {
+                    resultTitle.textContent = "YOU LOSE";
+                    resultTitle.style.color = "#ff3333";
+                }
+                
+                // Activate Restart Prompt Element Window overlay container hook
+                setTimeout(() => {
+                    screenOverlay.classList.add('active');
+                }, 1000);
+            }
+        }
+
+        // Reset system context state structure initialization routine function hook
+        function resetGame() {
+            player.health = 100;
+            player.x = 250;
+            player.y = GROUND_Y;
+            player.state = 'idle';
+            player.vx = 0; player.vy = 0;
+
+            enemy.health = 100;
+            enemy.x = 550;
+            enemy.y = GROUND_Y;
+            enemy.state = 'idle';
+            enemy.vx = 0; enemy.vy = 0;
+
+            gameTime = 99;
+            gameActive = true;
+            screenOverlay.classList.remove('active');
+
+            // Reboot interval tracking timers reliably
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (gameActive && gameTime > 0) gameTime--;
+            }, 1000);
+        }
+
+        // Master Animation Loop Hook Execution
+        let animTick = 0;
+        function loop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            animTick++;
+
+            // Pipeline Execution Sequences
+            handlePlayerInput();
+            runAI();
+
+            player.update(enemy);
+            enemy.update(player);
+
+            // Collisions verification cross tracking
+            checkCollision(player, enemy);
+            checkCollision(enemy, player);
+
+            // Render output paths
+            drawBackground();
+            player.draw(animTick);
+            enemy.draw(animTick);
+
+            updateHUD();
+            checkMatchEnd();
+
+            requestAnimationFrame(loop);
+        }
+
+        // System Startup
+        restartBtn.addEventListener('click', resetGame);
+        resetGame();
+        loop();
+    </script>
+</body>
+</html>
