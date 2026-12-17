@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gummy Bear Destruction Sandbox v2</title>
+<style>
+  * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+  body {
+    background: #14141c;
+    color: #fff;
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  #toolbar {
+    background: #1e1e2a;
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    border-bottom: 2px solid #2e2e40;
+    z-index: 10;
+  }
+  .title {
+    font-weight: 800;
+    font-size: 15px;
+    color: #ff5e7e;
+    margin-right: 10px;
+  }
+  .group {
+    display: flex;
+    gap: 4px;
+    padding-right: 8px;
+    border-right: 1px solid #333348;
+  }
+  .group:last-of-type { border-right: none; }
+  button {
+    background: #2a2a3b;
+    color: #eee;
+    border: 1px solid #3e3e55;
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: 0.1s;
+  }
+  button:hover { background: #38384e; }
+  button.active {
+    background: #ff4769;
+    border-color: #ff7a93;
+    color: #fff;
+    font-weight: 600;
+  }
+  button.action-btn { background: #23493a; border-color: #326b54; }
+  button.action-btn:hover { background: #2d5e4b; }
+  button.danger-btn { background: #52232b; border-color: #7a333f; }
+  button.danger-btn:hover { background: #6b2d37; }
+  #hint {
+    font-size: 12px;
+    color: #9a9ab0;
+    margin-left: auto;
+  }
+  canvas {
+    flex: 1;
+    display: block;
+    cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <span class="title">Gummy Bear Destruction Sandbox v2</span>
+  <div class="group">
+    <button data-tool="grab" class="active">✋ Grab / Rip</button>
+    <button data-tool="pin">📌 Pin</button>
+  </div>
+  <div class="group">
+    <button data-tool="knife">🔪 Knife</button>
+    <button data-tool="axe">🪓 Axe</button>
+    <button data-tool="katana">⚔ Katana</button>
+    <button data-tool="hammer">🔨 Hammer</button>
+  </div>
+  <div class="group">
+    <button data-tool="fire">🔥 Fire</button>
+    <button data-tool="water">💧 Water</button>
+    <button data-tool="air">🌪 Air</button>
+    <button data-tool="earth">🪨 Earth</button>
+    <button data-tool="freeze">❄ Freeze</button>
+  </div>
+  <div class="group">
+    <button data-tool="grenade">💣 Grenade</button>
+    <button data-tool="blackhole">🌌 Black Hole</button>
+    <button data-tool="lightning">⚡ Lightning</button>
+  </div>
+  <div class="group">
+    <button id="spawnBtn" class="action-btn">+ Spawn Gummy</button>
+    <button id="clearBtn" class="danger-btn">Clear All</button>
+  </div>
+  <span id="hint">Drag to use tools • Pull limbs hard with Grab to rip them off • Slice & smash for gummy juice, guts & chunks</span>
+</div>
+<canvas id="sim"></canvas>
+
+<script>
+const canvas = document.getElementById('sim');
+const ctx = canvas.getContext('2d');
+
+let width, height, floorY;
+function resize() {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight - document.getElementById('toolbar').offsetHeight;
+  floorY = height - 28;
+}
+window.addEventListener('resize', resize);
+resize();
+
+let currentTool = 'grab';
+document.querySelectorAll('button[data-tool]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('button[data-tool]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTool = btn.dataset.tool;
+  });
+});
+
+const GUMMY_COLORS = [
+  { body: '#ff3355', juice: 'rgba(255, 40, 75, 0.85)', dark: '#b3122d' },
+  { body: '#33dd66', juice: 'rgba(40, 210, 90, 0.85)', dark: '#168a38' },
+  { body: '#ffaa22', juice: 'rgba(255, 160, 20, 0.85)', dark: '#b36b00' },
+  { body: '#3399ff', juice: 'rgba(40, 140, 255, 0.85)', dark: '#1259a8' },
+  { body: '#cc44ff', juice: 'rgba(195, 50, 255, 0.85)', dark: '#7c17a3' }
+];
+
+let points = [];
+let sticks = [];
+let gummies = [];
+let juiceParticles = [];
+let juiceSplats = [];
+let guts = [];
+let fxParticles = [];
+let grenades = [];
+let blackHoles = [];
+let rocks = [];
+let lightnings = [];
+
+let mouse = { x: 0, y: 0, px: 0, py: 0, down: false, grabbed: null };
+
+function spawnGummyJuice(x, y, color, amount = 30) {
+  for (let i = 0; i < amount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 9;
+    juiceParticles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 2.5,
+      radius: 2.5 + Math.random() * 4.5,
+      color,
+      alpha: 0.95,
+      gravity: 0.35
+    });
+  }
+}
+
+function spawnGuts(x, y, palette, count = 6) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 3 + Math.random() * 7;
+    guts.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 3,
+      w: 6 + Math.random() * 8,
+      h: 4 + Math.random() * 6,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.3,
+      color: i % 2 === 0 ? palette.body : palette.dark,
+      life: 600
+    });
+  }
+}
+
+class GummyBear {
+  constructor(x, y) {
+    this.palette = GUMMY_COLORS[Math.floor(Math.random() * GUMMY_COLORS.length)];
+    this.dead = false;
+    this.hp = 100;
+    this.burning = 0;
+    this.frozen = 0;
+
+    const addPt = (dx, dy, r, part) => {
+      const p = {
+        x: x + dx, y: y + dy,
+        ox: x + dx, oy: y + dy,
+        r, part, pinned: false,
+        bear: this
+      };
+      points.push(p);
+      return p;
+    };
+
+    this.head = addPt(0, -42, 16, 'head');
+    this.earL = addPt(-11, -55, 6, 'ear');
+    this.earR = addPt(11, -55, 6, 'ear');
+    this.chest = addPt(0, -16, 17, 'torso');
+    this.belly = addPt(0, 8, 19, 'torso');
+    this.armL = addPt(-24, -14, 8, 'limb');
+    this.armR = addPt(24, -14, 8, 'limb');
+    this.legL = addPt(-12, 32, 9, 'limb');
+    this.legR = addPt(12, 32, 9, 'limb');
+
+    this.pts = [this.head, this.earL, this.earR, this.chest, this.belly, this.armL, this.armR, this.legL, this.legR];
+    this.links = [];
+
+    const link = (p1, p2, tearDist, thick, isStructural = false) => {
+      const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+      const s = { p1, p2, length: dist, tearDist, thick, broken: false, bear: this, isStructural };
+      sticks.push(s);
+      this.links.push(s);
+      return s;
+    };
+
+    this.neck = link(this.head, this.chest, 55, 16, true);
+    link(this.earL, this.head, 35, 8);
+    link(this.earR, this.head, 35, 8);
+    this.spine = link(this.chest, this.belly, 55, 24, true);
+    link(this.head, this.belly, 95, 4);
+    link(this.armL, this.chest, 58, 12);
+    link(this.armR, this.chest, 58, 12);
+    link(this.legL, this.belly, 62, 13);
+    link(this.legR, this.belly, 62, 13);
+  }
+
+  damage(amount, x, y) {
+    this.hp -= amount;
+    spawnGummyJuice(x, y, this.palette.juice, Math.ceil(amount * 0.4));
+    if (!this.dead && (this.hp <= 0 || this.neck.broken || this.spine.broken)) {
+      this.die();
+    }
+  }
+
+  die() {
+    if (this.dead) return;
+    this.dead = true;
+    spawnGummyJuice(this.chest.x, this.chest.y, this.palette.juice, 45);
+    spawnGummyJuice(this.belly.x, this.belly.y, this.palette.juice, 35);
+    spawnGuts(this.chest.x, this.chest.y, this.palette, 8);
+  }
+}
+
+function spawnBear(x = width * 0.3 + Math.random() * width * 0.4, y = 120) {
+  gummies.push(new GummyBear(x, y));
+}
+
+spawnBear(width * 0.4, 150);
+spawnBear(width * 0.6, 150);
+
+document.getElementById('spawnBtn').addEventListener('click', () => spawnBear());
+document.getElementById('clearBtn').addEventListener('click', () => {
+  points = [];
+  sticks = [];
+  gummies = [];
+  juiceParticles = [];
+  juiceSplats = [];
+  guts = [];
+  fxParticles = [];
+  grenades = [];
+  blackHoles = [];
+  rocks = [];
+  lightnings = [];
+});
+
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+  if (l2 === 0) return Math.hypot(px - x1, py - y1);
+  let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+}
+
+function explode(x, y, radius, power) {
+  spawnGummyJuice(x, y, 'rgba(255, 180, 50, 0.7)', 15);
+  for (let i = 0; i < 35; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 2 + Math.random() * 12;
+    fxParticles.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      r: 4 + Math.random() * 8, color: i % 2 ? '#ff6600' : '#ffdd33', life: 25
+    });
+  }
+  points.forEach(p => {
+    const dx = p.x - x, dy = p.y - y;
+    const d = Math.hypot(dx, dy);
+    if (d < radius && d > 0) {
+      const f = (1 - d / radius) * power;
+      p.ox -= (dx / d) * f;
+      p.oy -= (dy / d) * f;
+      p.bear.damage(f * 2.5, p.x, p.y);
+    }
+  });
+  sticks.forEach(s => {
+    if (!s.broken) {
+      const mx = (s.p1.x + s.p2.x) / 2;
+      const my = (s.p1.y + s.p2.y) / 2;
+      if (Math.hypot(mx - x, my - y) < radius * 0.75) {
+        s.broken = true;
+        spawnGummyJuice(mx, my, s.bear.palette.juice, 18);
+        spawnGuts(mx, my, s.bear.palette, 3);
+        if (s.isStructural) s.bear.die();
+      }
+    }
+  });
+}
+
+canvas.addEventListener('mousedown', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = mouse.px = e.clientX - rect.left;
+  mouse.y = mouse.py = e.clientY - rect.top;
+  mouse.down = true;
+
+  if (currentTool === 'grab') {
+    let best = null, bestD = 35;
+    points.forEach(p => {
+      const d = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+      if (d < bestD) { bestD = d; best = p; }
+    });
+    mouse.grabbed = best;
+  } else if (currentTool === 'pin') {
+    points.forEach(p => {
+      if (Math.hypot(p.x - mouse.x, p.y - mouse.y) < p.r + 12) {
+        p.pinned = !p.pinned;
+      }
+    });
+  } else if (currentTool === 'grenade') {
+    grenades.push({ x: mouse.x, y: mouse.y, vx: (Math.random() - 0.5) * 4, vy: -4, timer: 110 });
+  } else if (currentTool === 'blackhole') {
+    blackHoles.push({ x: mouse.x, y: mouse.y, life: 300 });
+  } else if (currentTool === 'earth') {
+    rocks.push({ x: mouse.x, y: mouse.y, vy: 0, r: 24 });
+  } else if (currentTool === 'lightning') {
+    lightnings.push({ x: mouse.x, y: mouse.y, life: 12 });
+    explode(mouse.x, mouse.y, 90, 18);
+    gummies.forEach(b => {
+      b.pts.forEach(p => {
+        if (Math.hypot(p.x - mouse.x, p.y - mouse.y) < 100) {
+          b.burning = 120;
+          b.damage(60, p.x, p.y);
+        }
+      });
+    });
+  } else if (currentTool === 'hammer') {
+    points.forEach(p => {
+      const d = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+      if (d < 55) {
+        p.oy -= 18;
+        p.ox -= (Math.random() - 0.5) * 20;
+        p.bear.damage(45, p.x, p.y);
+        spawnGuts(p.x, p.y, p.bear.palette, 3);
+      }
+    });
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.px = mouse.x;
+  mouse.py = mouse.y;
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+
+  if (!mouse.down) return;
+
+  if (currentTool === 'knife' || currentTool === 'axe' || currentTool === 'katana') {
+    const reach = currentTool === 'katana' ? 28 : currentTool === 'axe' ? 22 : 14;
+    const dmg = currentTool === 'katana' ? 45 : currentTool === 'axe' ? 50 : 25;
+    sticks.forEach(s => {
+      if (!s.broken) {
+        const mx = (s.p1.x + s.p2.x) / 2;
+        const my = (s.p1.y + s.p2.y) / 2;
+        if (distToSegment(mx, my, mouse.px, mouse.py, mouse.x, mouse.y) < reach) {
+          s.broken = true;
+          spawnGummyJuice(mx, my, s.bear.palette.juice, 24);
+          spawnGuts(mx, my, s.bear.palette, 3);
+          s.bear.damage(dmg, mx, my);
+        }
+      }
+    });
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  mouse.down = false;
+  mouse.grabbed = null;
+});
+
+function applyContinuousTools() {
+  if (!mouse.down) return;
+  if (currentTool === 'fire') {
+    for (let i = 0; i < 4; i++) {
+      fxParticles.push({
+        x: mouse.x + (Math.random() - 0.5) * 20,
+        y: mouse.y + (Math.random() - 0.5) * 20,
+        vx: (Math.random() - 0.5) * 2,
+        vy: -2 - Math.random() * 3,
+        r: 6 + Math.random() * 6,
+        color: Math.random() > 0.4 ? '#ff5500' : '#ffcc00',
+        life: 20
+      });
+    }
+    points.forEach(p => {
+      if (Math.hypot(p.x - mouse.x, p.y - mouse.y) < 50) {
+        p.bear.burning = 180;
+        p.bear.frozen = 0;
+        p.bear.damage(1.2, p.x, p.y);
+      }
+    });
+  } else if (currentTool === 'water') {
+    for (let i = 0; i < 5; i++) {
+      fxParticles.push({
+        x: mouse.x + (Math.random() - 0.5) * 16,
+        y: mouse.y,
+        vx: (Math.random() - 0.5) * 3,
+        vy: 3 + Math.random() * 4,
+        r: 4 + Math.random() * 4,
+        color: '#33bbff',
+        life: 30
+      });
+    }
+    points.forEach(p => {
+      if (Math.hypot(p.x - mouse.x, p.y - mouse.y) < 55) {
+        p.bear.burning = 0;
+        p.oy -= 1.2;
+      }
+    });
+    for (let i = juiceSplats.length - 1; i >= 0; i--) {
+      if (Math.abs(juiceSplats[i].x - mouse.x) < 60 && Math.abs(juiceSplats[i].y - mouse.y) < 60) {
+        juiceSplats[i].alpha -= 0.05;
+        if (juiceSplats[i].alpha <= 0) juiceSplats.splice(i, 1);
+      }
+    }
+  } else if (currentTool === 'air') {
+    fxParticles.push({
+      x: mouse.x + (Math.random() - 0.5) * 40,
+      y: mouse.y + (Math.random() - 0.5) * 40,
+      vx: 6 + Math.random() * 6,
+      vy: -3 + (Math.random() - 0.5) * 4,
+      r: 3, color: 'rgba(220,240,255,0.6)', life: 18
+    });
+    points.forEach(p => {
+      if (Math.hypot(p.x - mouse.x, p.y - mouse.y) < 90) {
+        p.ox -= 3.5;
+        p.oy += 2.5;
+      }
+    });
+  } else if (currentTool === 'freeze') {
+    for (let i = 0; i < 4; i++) {
+      fxParticles.push({
+        x: mouse.x + (Math.random() - 0.5) * 24,
+        y: mouse.y + (Math.random() - 0.5) * 24,
+        vx: (Math.random() - 0.5) * 2,
+        vy: (Math.random() - 0.5) * 2,
+        r: 4, color: '#99eeff', life: 22
+      });
+    }
+    points.forEach(p => {
+      if (Math.hypot(p.x - mouse.x, p.y - mouse.y) < 55) {
+        p.bear.frozen = 240;
+        p.bear.burning = 0;
+      }
+    });
+  }
+}
+
+function update() {
+  applyContinuousTools();
+
+  gummies.forEach(b => {
+    if (b.burning > 0) {
+      b.burning--;
+      b.damage(0.35, b.chest.x, b.chest.y);
+      if (Math.random() < 0.3) {
+        fxParticles.push({
+          x: b.chest.x + (Math.random() - 0.5) * 24,
+          y: b.chest.y + (Math.random() - 0.5) * 24,
+          vx: (Math.random() - 0.5) * 1.5,
+          vy: -2 - Math.random() * 2,
+          r: 5, color: '#ff5500', life: 18
+        });
+      }
+    }
+    if (b.frozen > 0) b.frozen--;
+  });
+
+  points.forEach(p => {
+    if (p.pinned) return;
+    if (mouse.grabbed === p) {
+      p.x = mouse.x;
+      p.y = mouse.y;
+      p.ox = mouse.x - (mouse.x - mouse.px) * 0.5;
+      p.oy = mouse.y - (mouse.y - mouse.py) * 0.5;
+      return;
+    }
+    const damp = p.bear.frozen > 0 ? 0.85 : 0.985;
+    const vx = (p.x - p.ox) * damp;
+    const vy = (p.y - p.oy) * damp;
+    p.ox = p.x;
+    p.oy = p.y;
+    p.x += vx;
+    p.y += vy + (p.bear.frozen > 0 ? 0.15 : 0.45);
+
+    blackHoles.forEach(bh => {
+      const dx = bh.x - p.x, dy = bh.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 260 && d > 5) {
+        p.x += (dx / d) * (1 - d / 260) * 8;
+        p.y += (dy / d) * (1 - d / 260) * 8;
+        if (d < 28) {
+          p.bear.damage(5, p.x, p.y);
+          p.bear.links.forEach(l => {
+            if (!l.broken && Math.random() < 0.2) {
+              l.broken = true;
+              spawnGummyJuice(p.x, p.y, p.bear.palette.juice, 15);
+            }
+          });
+        }
+      }
+    });
+
+    // Floor & wall collisions (no fall damage)
+    if (p.y + p.r > floorY) {
+      p.y = floorY - p.r;
+      p.oy = p.y + vy * 0.3;
+      p.ox = p.x - vx * 0.85;
+    }
+    if (p.x - p.r < 0) { p.x = p.r; p.ox = p.x + vx * 0.4; }
+    if (p.x + p.r > width) { p.x = width - p.r; p.ox = p.x + vx * 0.4; }
+    if (p.y - p.r < 0) { p.y = p.r; p.oy = p.y + vy * 0.4; }
+  });
+
+  for (let iter = 0; iter < 5; iter++) {
+    sticks.forEach(s => {
+      if (s.broken) return;
+      const dx = s.p2.x - s.p1.x;
+      const dy = s.p2.y - s.p1.y;
+      const d = Math.hypot(dx, dy);
+      if (d === 0) return;
+
+      if (d > s.tearDist) {
+        s.broken = true;
+        const mx = (s.p1.x + s.p2.x) / 2;
+        const my = (s.p1.y + s.p2.y) / 2;
+        spawnGummyJuice(mx, my, s.bear.palette.juice, 28);
+        spawnGuts(mx, my, s.bear.palette, 4);
+        s.bear.damage(35, mx, my);
+        return;
+      }
+
+      const diff = (s.length - d) / d * 0.5;
+      const ox = dx * diff;
+      const oy = dy * diff;
+      if (!s.p1.pinned && mouse.grabbed !== s.p1) { s.p1.x -= ox; s.p1.y -= oy; }
+      if (!s.p2.pinned && mouse.grabbed !== s.p2) { s.p2.x += ox; s.p2.y += oy; }
+    });
+  }
+
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const g = grenades[i];
+    g.vy += 0.4;
+    g.x += g.vx;
+    g.y += g.vy;
+    if (g.y + 8 > floorY) { g.y = floorY - 8; g.vy *= -0.5; g.vx *= 0.85; }
+    g.timer--;
+    if (g.timer <= 0) {
+      explode(g.x, g.y, 170, 26);
+      grenades.splice(i, 1);
+    }
+  }
+
+  for (let i = blackHoles.length - 1; i >= 0; i--) {
+    blackHoles[i].life--;
+    if (blackHoles[i].life <= 0) blackHoles.splice(i, 1);
+  }
+
+  for (let i = rocks.length - 1; i >= 0; i--) {
+    const rk = rocks[i];
+    rk.vy += 0.6;
+    rk.y += rk.vy;
+    points.forEach(p => {
+      const d = Math.hypot(p.x - rk.x, p.y - rk.y);
+      if (d < rk.r + p.r) {
+        p.oy -= rk.vy * 0.8;
+        p.bear.damage(rk.vy * 1.8, p.x, p.y);
+      }
+    });
+    if (rk.y + rk.r > floorY) {
+      rk.y = floorY - rk.r;
+      if (rk.vy > 4) explode(rk.x, rk.y, 60, 8);
+      rocks.splice(i, 1);
+    }
+  }
+
+  for (let i = juiceParticles.length - 1; i >= 0; i--) {
+    const p = juiceParticles[i];
+    p.vy += p.gravity;
+    p.x += p.vx;
+    p.y += p.vy;
+
+    if (p.y >= floorY) {
+      juiceSplats.push({
+        x: p.x,
+        y: floorY + 2,
+        rx: p.radius * (2.2 + Math.random() * 1.8),
+        ry: p.radius * 0.55,
+        color: p.color,
+        alpha: 0.85
+      });
+      if (juiceSplats.length > 450) juiceSplats.shift();
+      juiceParticles.splice(i, 1);
+      continue;
+    }
+    if (p.x < 0 || p.x > width) juiceParticles.splice(i, 1);
+  }
+
+  for (let i = guts.length - 1; i >= 0; i--) {
+    const g = guts[i];
+    g.vy += 0.4;
+    g.x += g.vx;
+    g.y += g.vy;
+    g.rot += g.vrot;
+    if (g.y + g.h / 2 > floorY) {
+      g.y = floorY - g.h / 2;
+      g.vy *= -0.35;
+      g.vx *= 0.8;
+      g.vrot *= 0.7;
+    }
+    g.life--;
+    if (g.life <= 0) guts.splice(i, 1);
+  }
+
+  for (let i = fxParticles.length - 1; i >= 0; i--) {
+    const f = fxParticles[i];
+    f.x += f.vx;
+    f.y += f.vy;
+    f.life--;
+    if (f.life <= 0) fxParticles.splice(i, 1);
+  }
+  for (let i = lightnings.length - 1; i >= 0; i--) {
+    lightnings[i].life--;
+    if (lightnings[i].life <= 0) lightnings.splice(i, 1);
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, width, height);
+
+  ctx.fillStyle = '#222230';
+  ctx.fillRect(0, floorY, width, height - floorY);
+  ctx.strokeStyle = '#383850';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY);
+  ctx.lineTo(width, floorY);
+  ctx.stroke();
+
+  for (let i = juiceSplats.length - 1; i >= 0; i--) {
+    const s = juiceSplats[i];
+    ctx.save();
+    ctx.globalAlpha = s.alpha;
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    s.alpha -= 0.0003;
+    if (s.alpha <= 0) juiceSplats.splice(i, 1);
+  }
+
+  guts.forEach(g => {
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.rotate(g.rot);
+    ctx.fillStyle = g.color;
+    ctx.beginPath();
+    ctx.roundRect(-g.w / 2, -g.h / 2, g.w, g.h, 3);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  blackHoles.forEach(bh => {
+    const grad = ctx.createRadialGradient(bh.x, bh.y, 4, bh.x, bh.y, 55);
+    grad.addColorStop(0, '#000');
+    grad.addColorStop(0.5, '#4b1c7a');
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(bh.x, bh.y, 55, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  gummies.forEach(b => {
+    const fill = b.frozen > 0 ? '#88e8ff' : b.palette.body;
+    ctx.lineCap = 'round';
+    b.links.forEach(s => {
+      if (s.broken || s.thick < 5) return;
+      ctx.strokeStyle = fill;
+      ctx.lineWidth = s.thick;
+      ctx.beginPath();
+      ctx.moveTo(s.p1.x, s.p1.y);
+      ctx.lineTo(s.p2.x, s.p2.y);
+      ctx.stroke();
+    });
+
+    b.pts.forEach(p => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath();
+      ctx.arc(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (p.pinned) {
+        ctx.fillStyle = '#ffdd33';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    const h = b.head;
+    ctx.fillStyle = '#181822';
+    if (b.dead) {
+      ctx.strokeStyle = '#181822';
+      ctx.lineWidth = 2;
+      [-5, 5].forEach(ox => {
+        ctx.beginPath();
+        ctx.moveTo(h.x + ox - 2.5, h.y - 4.5);
+        ctx.lineTo(h.x + ox + 2.5, h.y + 0.5);
+        ctx.moveTo(h.x + ox + 2.5, h.y - 4.5);
+        ctx.lineTo(h.x + ox - 2.5, h.y + 0.5);
+        ctx.stroke();
+      });
+    } else {
+      ctx.beginPath();
+      ctx.arc(h.x - 5, h.y - 2, 2.2, 0, Math.PI * 2);
+      ctx.arc(h.x + 5, h.y - 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+
+  juiceParticles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  grenades.forEach(g => {
+    ctx.fillStyle = '#3d5c3a';
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = g.timer % 10 < 5 ? '#ff2222' : '#ffaa00';
+    ctx.beginPath();
+    ctx.arc(g.x, g.y - 8, 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  rocks.forEach(rk => {
+    ctx.fillStyle = '#6c6874';
+    ctx.beginPath();
+    ctx.arc(rk.x, rk.y, rk.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  lightnings.forEach(l => {
+    ctx.strokeStyle = '#fff599';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    let lx = l.x + (Math.random() - 0.5) * 60, ly = 0;
+    ctx.moveTo(lx, ly);
+    while (ly < l.y) {
+      ly += 30;
+      lx = l.x + (Math.random() - 0.5) * 40;
+      ctx.lineTo(lx, Math.min(ly, l.y));
+    }
+    ctx.stroke();
+  });
+
+  fxParticles.forEach(f => {
+    ctx.fillStyle = f.color;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  requestAnimationFrame(() => {
+    update();
+    draw();
+  });
+}
+
+draw();
+</script>
+</body>
+</html>

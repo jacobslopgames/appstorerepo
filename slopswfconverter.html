@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SWF to HTML Converter</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #09090b;
+      color: #f4f4f5;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      width: 90%;
+      max-width: 440px;
+      background: #121216;
+      border: 1px solid #27272a;
+      border-radius: 16px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+      background: linear-gradient(135deg, #ff4678, #7c3aed);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    p {
+      color: #a1a1aa;
+      font-size: 0.9rem;
+      margin-bottom: 24px;
+    }
+
+    #drop-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 40px 20px;
+      border: 2px dashed #3f3f46;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    #drop-zone:hover, #drop-zone.dragover {
+      border-color: #ff4678;
+      background: #18181f;
+    }
+
+    #drop-zone span {
+      font-weight: 600;
+      font-size: 1rem;
+      color: #e4e4e7;
+    }
+
+    #drop-zone small {
+      color: #71717a;
+      font-size: 0.8rem;
+    }
+
+    #status {
+      margin-top: 18px;
+      font-size: 0.85rem;
+      color: #34d399;
+      min-height: 20px;
+    }
+
+    #file-input {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>SWF to HTML Converter</h1>
+    <p>Pack any .SWF into a self-contained fullscreen HTML game.</p>
+
+    <label id="drop-zone" for="file-input">
+      <span>Click or drop a .SWF file</span>
+      <small>Auto-downloads the standalone .HTML file</small>
+    </label>
+    <input type="file" id="file-input" accept=".swf" />
+
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const status = document.getElementById('status');
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[m]);
+    }
+
+    function arrayBufferToBase64(buffer) {
+      let binary = '';
+      const bytes = new Uint8Array(buffer);
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return btoa(binary);
+    }
+
+    async function convertSwfToHtml(file) {
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith('.swf')) {
+        status.style.color = '#f87171';
+        status.textContent = 'Please choose a valid .swf file.';
+        return;
+      }
+
+      status.style.color = '#a1a1aa';
+      status.textContent = 'Converting ' + file.name + '...';
+
+      const buffer = await file.arrayBuffer();
+      const base64Swf = arrayBufferToBase64(buffer);
+      const baseName = file.name.replace(/\.swf$/i, '');
+      const safeTitle = escapeHtml(baseName);
+
+      const outputHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle}</title>
+  <script src="https://unpkg.com/@ruffle-rs/ruffle"><\/script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+    #game { width: 100vw; height: 100vh; }
+    ruffle-player { width: 100%; height: 100%; display: block; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <script>
+    const swfBase64 = "${base64Swf}";
+    const binaryString = atob(swfBase64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const ruffle = window.RufflePlayer.newest();
+      const player = ruffle.createPlayer();
+      document.getElementById("game").appendChild(player);
+      player.load({ data: bytes, splashScreen: false });
+    });
+  <\/script>
+</body>
+</html>`;
+
+      const blob = new Blob([outputHtml], { type: 'text/html' });
+      const downloadUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = baseName + '.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(downloadUrl);
+
+      status.style.color = '#34d399';
+      status.textContent = 'Downloaded ' + baseName + '.html!';
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      convertSwfToHtml(e.target.files[0]);
+      fileInput.value = '';
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) {
+        convertSwfToHtml(e.dataTransfer.files[0]);
+      }
+    });
+  </script>
+</body>
+</html>

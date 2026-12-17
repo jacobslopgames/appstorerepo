@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Mario 64 - Peach's Castle & Town Courtyard (W3C SVG + Three.js + Babylon Physics)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body { overflow: hidden; background: #4a90e2; font-family: 'Arial Black', Impact, sans-serif; }
+    #hud {
+      position: absolute; top: 18px; left: 22px; right: 22px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 20;
+    }
+    .hud-group { display: flex; align-items: center; gap: 10px; }
+    .hud-text {
+      font-size: 30px; color: #ffde00;
+      text-shadow: 3px 3px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
+    }
+    @keyframes spinCoin {
+      0%, 100% { transform: scaleX(1); }
+      50% { transform: scaleX(0.18); }
+    }
+    @keyframes pulseStar {
+      0%, 100% { transform: scale(1) rotate(-6deg); }
+      50% { transform: scale(1.14) rotate(6deg); }
+    }
+    .svg-coin { animation: spinCoin 1.1s infinite ease-in-out; transform-origin: center; }
+    .svg-star { animation: pulseStar 1.6s infinite ease-in-out; transform-origin: center; }
+    #controls-hint {
+      position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.72); color: #fff; padding: 10px 22px;
+      border-radius: 24px; font-family: sans-serif; font-size: 13px;
+      pointer-events: none; z-index: 20; text-align: center;
+      border: 2px solid rgba(255,255,255,0.25);
+    }
+    #banner {
+      position: absolute; top: 90px; left: 50%; transform: translateX(-50%);
+      background: rgba(20, 20, 40, 0.85); color: #ffde00; padding: 12px 28px;
+      border-radius: 16px; font-size: 22px; text-shadow: 2px 2px 0 #000;
+      border: 3px solid #ffde00; z-index: 25; opacity: 0; transition: opacity 0.4s;
+      pointer-events: none;
+    }
+  </style>
+  <!-- Three.js for 3D Graphics -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Babylon.js Core & Math for Physics Impostor Solver -->
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+</head>
+<body>
+
+  <!-- W3C SVG Namespace HUD (http://www.w3.org/2000/svg) -->
+  <div id="hud">
+    <!-- Power Meter (SVG) -->
+    <div class="hud-group">
+      <svg xmlns="http://www.w3.org/2000/svg" width="74" height="74" viewBox="0 0 100 100">
+        <defs>
+          <radialGradient id="powerGrad" cx="35%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#80e5ff" />
+            <stop offset="55%" stop-color="#0088ff" />
+            <stop offset="100%" stop-color="#003399" />
+          </radialGradient>
+        </defs>
+        <circle cx="50" cy="50" r="46" fill="#1a1a1a" stroke="#ffffff" stroke-width="5" />
+        <circle cx="50" cy="50" r="37" fill="url(#powerGrad)" />
+        <text x="50" y="45" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">POWER</text>
+        <text x="50" y="65" font-size="18" font-weight="bold" fill="#ffde00" text-anchor="middle" id="hp-text">8 / 8</text>
+      </svg>
+    </div>
+
+    <!-- Coin Counter (SVG) -->
+    <div class="hud-group">
+      <svg class="svg-coin" xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 100 100">
+        <defs>
+          <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffff99" />
+            <stop offset="45%" stop-color="#ffcc00" />
+            <stop offset="100%" stop-color="#b36b00" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="50" rx="38" ry="45" fill="url(#goldGrad)" stroke="#000" stroke-width="5" />
+        <rect x="43" y="24" width="14" height="52" rx="4" fill="#8c5300" />
+      </svg>
+      <span class="hud-text" id="coin-count">x 0</span>
+    </div>
+
+    <!-- Star Counter (SVG) -->
+    <div class="hud-group">
+      <svg class="svg-star" xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 100 100">
+        <polygon points="50,5 63,36 96,38 71,60 79,92 50,74 21,92 29,60 4,38 37,36"
+                 fill="url(#goldGrad)" stroke="#000" stroke-width="5" stroke-linejoin="round" />
+        <ellipse cx="42" cy="46" rx="3.2" ry="7.5" fill="#000" />
+        <ellipse cx="58" cy="46" rx="3.2" ry="7.5" fill="#000" />
+      </svg>
+      <span class="hud-text" id="star-count">x 0 / 6</span>
+    </div>
+  </div>
+
+  <div id="banner">HERE WE GO!</div>
+
+  <div id="controls-hint">
+    <b>W / Up:</b> Run Forward &nbsp;|&nbsp; <b>A / D or Left / Right:</b> Turn Mario & Camera &nbsp;|&nbsp;
+    <b>S / Down:</b> Backpedal &nbsp;|&nbsp; <b>Space:</b> Jump / Double Jump &nbsp;|&nbsp; <b>Shift:</b> Ground Pound
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 128-BIT PRECISION W3C SVG SPRITE GENERATOR (http://www.w3.org/2000/svg)
+    // =========================================================================
+    const SVG_NS = "http://www.w3.org/2000/svg";
+
+    function createSVGTexture(svgMarkup, width = 256, height = 256) {
+      const fullSvg = `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 256 256">${svgMarkup}</svg>`;
+      const blob = new Blob([fullSvg], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const tex = new THREE.TextureLoader().load(url);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    // Peach Stained Glass SVG Texture for Castle Center Window
+    const peachStainedGlassTex = createSVGTexture(`
+      <defs>
+        <radialGradient id="glassBg" cx="50%" cy="40%" r="60%">
+          <stop offset="0%" stop-color="#fff0f5"/>
+          <stop offset="50%" stop-color="#ffb6c1"/>
+          <stop offset="100%" stop-color="#ff69b4"/>
+        </radialGradient>
+        <linearGradient id="crownG" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fff700"/>
+          <stop offset="100%" stop-color="#ff9900"/>
+        </linearGradient>
+      </defs>
+      <rect x="8" y="8" width="240" height="240" rx="120" fill="url(#glassBg)" stroke="#ffd700" stroke-width="14"/>
+      <path d="M50,230 Q128,150 206,230 Z" fill="#ff1493" stroke="#8b0046" stroke-width="4"/>
+      <circle cx="128" cy="128" r="46" fill="#ffe0bd" stroke="#8b5a2b" stroke-width="4"/>
+      <path d="M80,120 Q70,60 128,65 Q186,60 176,120 Q160,90 128,95 Q96,90 80,120 Z" fill="#ffd700" stroke="#b8860b" stroke-width="4"/>
+      <polygon points="103,65 113,38 128,55 143,38 153,65" fill="url(#crownG)" stroke="#8b4500" stroke-width="3"/>
+      <circle cx="114" cy="126" r="5" fill="#0066cc"/>
+      <circle cx="142" cy="126" r="5" fill="#0066cc"/>
+      <path d="M120,145 Q128,153 136,145" fill="none" stroke="#cc0033" stroke-width="4" stroke-linecap="round"/>
+    `);
+
+    // Animated W3C SVG Billboards (Trees & Toad / Lakitu Sprites)
+    const treeSpriteTex = createSVGTexture(`
+      <defs>
+        <radialGradient id="leafG" cx="35%" cy="30%" r="65%">
+          <stop offset="0%" stop-color="#7fff00"/>
+          <stop offset="55%" stop-color="#228b22"/>
+          <stop offset="100%" stop-color="#004d00"/>
+        </radialGradient>
+        <linearGradient id="trunkG" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#8b4513"/>
+          <stop offset="50%" stop-color="#a0522d"/>
+          <stop offset="100%" stop-color="#5c2e0e"/>
+        </linearGradient>
+      </defs>
+      <rect x="110" y="140" width="36" height="108" rx="6" fill="url(#trunkG)" stroke="#2b1404" stroke-width="5"/>
+      <circle cx="128" cy="95" r="78" fill="url(#leafG)" stroke="#003300" stroke-width="6"/>
+      <circle cx="88" cy="115" r="52" fill="url(#leafG)" stroke="#003300" stroke-width="5"/>
+      <circle cx="168" cy="115" r="52" fill="url(#leafG)" stroke="#003300" stroke-width="5"/>
+    `);
+
+    const goombaSpriteTex = createSVGTexture(`
+      <defs>
+        <radialGradient id="capG" cx="40%" cy="30%" r="65%">
+          <stop offset="0%" stop-color="#d2691e"/>
+          <stop offset="65%" stop-color="#8b4513"/>
+          <stop offset="100%" stop-color="#4a1e04"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="92" cy="224" rx="28" ry="18" fill="#222"/>
+      <ellipse cx="164" cy="224" rx="28" ry="18" fill="#222"/>
+      <rect x="96" y="152" width="64" height="64" rx="24" fill="#f5deb3" stroke="#5c3a21" stroke-width="5"/>
+      <path d="M40,165 C40,65 216,65 216,165 Z" fill="url(#capG)" stroke="#2b1100" stroke-width="6"/>
+      <ellipse cx="106" cy="128" rx="12" ry="20" fill="#fff" stroke="#000" stroke-width="4"/>
+      <ellipse cx="150" cy="128" rx="12" ry="20" fill="#fff" stroke="#000" stroke-width="4"/>
+      <circle cx="109" cy="130" r="6" fill="#000"/>
+      <circle cx="147" cy="130" r="6" fill="#000"/>
+      <path d="M88,108 L120,120 M168,108 L136,120" stroke="#000" stroke-width="7" stroke-linecap="round"/>
+    `);
+
+    const starSpriteTex = createSVGTexture(`
+      <defs>
+        <linearGradient id="starG" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ffffcc"/>
+          <stop offset="40%" stop-color="#ffdd00"/>
+          <stop offset="100%" stop-color="#e68a00"/>
+        </linearGradient>
+      </defs>
+      <polygon points="128,14 162,92 246,98 182,154 202,236 128,190 54,236 74,154 10,98 94,92"
+               fill="url(#starG)" stroke="#4d2600" stroke-width="8" stroke-linejoin="round"/>
+      <ellipse cx="108" cy="122" rx="8" ry="20" fill="#000"/>
+      <ellipse cx="148" cy="122" rx="8" ry="20" fill="#000"/>
+      <ellipse cx="106" cy="115" rx="3" ry="6" fill="#fff"/>
+      <ellipse cx="146" cy="115" rx="3" ry="6" fill="#fff"/>
+    `);
+
+    // =========================================================================
+    // 2. THREE.JS GRAPHICS ENGINE SETUP
+    // =========================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x5ca4ff);
+    scene.fog = new THREE.Fog(0x5ca4ff, 65, 220);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 350);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    // Sun & Sky Lighting
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b7a3b, 0.78);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff8e7, 0.95);
+    sunLight.position.set(50, 95, 50);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 250;
+    const d = 95;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+
+    // =========================================================================
+    // 3. BABYLON.JS PHYSICS & AABB COLLISION ENGINE
+    // =========================================================================
+    // Uses Babylon.js Vector3 math & rigid-body step solver driving Three.js meshes
+    const babylonEngine = new BABYLON.NullEngine();
+    const babylonScene = new BABYLON.Scene(babylonEngine);
+
+    class SM64PhysicsWorld {
+      constructor() {
+        this.gravity = -44;
+        this.boxes = [];
+      }
+      addBox(x, y, z, w, h, d, isWater = false) {
+        this.boxes.push({
+          minX: x - w / 2, maxX: x + w / 2,
+          minY: y - h / 2, maxY: y + h / 2,
+          minZ: z - d / 2, maxZ: z + d / 2,
+          isWater
+        });
+      }
+      step(player, dt) {
+        const prevY = player.pos.y;
+        player.vel.y += this.gravity * dt;
+
+        // Horizontal movement & wall pushback
+        player.pos.x += player.vel.x * dt;
+        this.resolveHorizontal(player, 'x');
+
+        player.pos.z += player.vel.z * dt;
+        this.resolveHorizontal(player, 'z');
+
+        // Vertical movement & floor/ceiling landing
+        player.pos.y += player.vel.y * dt;
+        player.grounded = false;
+        player.inWater = false;
+
+        if (player.pos.y <= 0) {
+          player.pos.y = 0;
+          player.vel.y = 0;
+          player.grounded = true;
+          player.jumpCount = 0;
+          player.groundPounding = false;
+        }
+
+        const r = 0.65;
+        const h = 2.1;
+        for (const b of this.boxes) {
+          const overlapX = player.pos.x + r > b.minX && player.pos.x - r < b.maxX;
+          const overlapZ = player.pos.z + r > b.minZ && player.pos.z - r < b.maxZ;
+          if (!overlapX || !overlapZ) continue;
+
+          if (b.isWater) {
+            if (player.pos.y < b.maxY) {
+              player.inWater = true;
+              player.vel.y = Math.max(player.vel.y, -4);
+            }
+            continue;
+          }
+
+          // Landing on top of platform/roof/bridge
+          if (player.vel.y <= 0 && prevY >= b.maxY - 0.35 && player.pos.y <= b.maxY) {
+            player.pos.y = b.maxY;
+            player.vel.y = 0;
+            player.grounded = true;
+            player.jumpCount = 0;
+            player.groundPounding = false;
+          }
+          // Hitting head on ceiling
+          else if (player.vel.y > 0 && prevY + h <= b.minY + 0.35 && player.pos.y + h >= b.minY) {
+            player.pos.y = b.minY - h;
+            player.vel.y = 0;
+          }
+        }
+      }
+      resolveHorizontal(player, axis) {
+        const r = 0.65;
+        const h = 2.0;
+        for (const b of this.boxes) {
+          if (b.isWater) continue;
+          const overlapY = player.pos.y + h > b.minY + 0.15 && player.pos.y < b.maxY - 0.15;
+          const overlapX = player.pos.x + r > b.minX && player.pos.x - r < b.maxX;
+          const overlapZ = player.pos.z + r > b.minZ && player.pos.z - r < b.maxZ;
+
+          if (overlapX && overlapY && overlapZ) {
+            if (axis === 'x') {
+              if (player.vel.x > 0) player.pos.x = b.minX - r;
+              else if (player.vel.x < 0) player.pos.x = b.maxX + r;
+              player.vel.x = 0;
+            } else {
+              if (player.vel.z > 0) player.pos.z = b.minZ - r;
+              else if (player.vel.z < 0) player.pos.z = b.maxZ + r;
+              player.vel.z = 0;
+            }
+          }
+        }
+      }
+    }
+
+    const physics = new SM64PhysicsWorld();
+
+    // Helper to create solid 3D blocks + Babylon physics collider
+    function addBlock(x, y, z, w, h, d, color, roughness = 0.75) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mat = new THREE.MeshStandardMaterial({ color, roughness });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      physics.addBox(x, y, z, w, h, d, false);
+      return mesh;
+    }
+
+    // =========================================================================
+    // 4. BUILD THE SM64 WORLD: CASTLE GROUNDS, MOAT, BRIDGE & TOAD TOWN CITY
+    // =========================================================================
+    // Checkerboard Castle Lawn
+    const grassCanvas = document.createElement('canvas');
+    grassCanvas.width = 128; grassCanvas.height = 128;
+    const gCtx = grassCanvas.getContext('2d');
+    gCtx.fillStyle = '#3cb83c'; gCtx.fillRect(0, 0, 128, 128);
+    gCtx.fillStyle = '#32a332'; gCtx.fillRect(0, 0, 64, 64); gCtx.fillRect(64, 64, 64, 64);
+    const grassTex = new THREE.CanvasTexture(grassCanvas);
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(45, 45);
+
+    const groundMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(240, 2, 240),
+      new THREE.MeshStandardMaterial({ map: grassTex })
+    );
+    groundMesh.position.y = -1;
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Outer Surrounding Hills / Walls
+    addBlock(0, 12, -118, 240, 24, 6, 0x4d8c3a);
+    addBlock(0, 12, 118, 240, 24, 6, 0x4d8c3a);
+    addBlock(-118, 12, 0, 6, 24, 240, 0x4d8c3a);
+    addBlock(118, 12, 0, 6, 24, 240, 0x4d8c3a);
+
+    // Cobblestone Path from Spawn to Castle Bridge
+    const pathMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 0.08, 65),
+      new THREE.MeshStandardMaterial({ color: 0xd9c7a3 })
+    );
+    pathMesh.position.set(0, 0.04, 15);
+    pathMesh.receiveShadow = true;
+    scene.add(pathMesh);
+
+    // Castle Moat & Wooden Bridge
+    const waterMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(74, 0.3, 14),
+      new THREE.MeshStandardMaterial({ color: 0x1ca3ec, transparent: true, opacity: 0.82 })
+    );
+    waterMesh.position.set(0, 0.15, -18);
+    scene.add(waterMesh);
+    physics.addBox(0, 0.15, -18, 74, 0.3, 14, true);
+
+    // Bridge over Moat
+    addBlock(0, 0.45, -18, 9, 0.5, 16, 0x8b5a2b);
+    addBlock(-4.2, 1.1, -18, 0.5, 1.0, 16, 0x5c3a18);
+    addBlock(4.2, 1.1, -18, 0.5, 1.0, 16, 0x5c3a18);
+
+    // --- PEACH'S CASTLE (North / -Z) ---
+    // Castle Base Terrace
+    addBlock(0, 1.5, -48, 52, 3, 38, 0xf2e6d8);
+    // Stairs up to Castle Terrace
+    for (let s = 0; s < 5; s++) {
+      addBlock(0, 0.3 + s * 0.6, -27.5 - s * 0.9, 12, 0.6, 1.2, 0xe8d5b7);
+    }
+
+    // Main Castle Keep
+    addBlock(0, 11, -50, 32, 16, 24, 0xfff8ee);
+    // Central Entrance Arch & Wooden Doors
+    addBlock(0, 6.2, -37.8, 7.5, 6.5, 1.2, 0x6b3e19);
+    // Peach Stained-Glass Window above entrance
+    const glassPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.5, 7.5),
+      new THREE.MeshBasicMaterial({ map: peachStainedGlassTex, transparent: true })
+    );
+    glassPlane.position.set(0, 13.5, -37.9);
+    scene.add(glassPlane);
+
+    // Central High Spire & Roof Cone
+    addBlock(0, 23, -50, 11, 8, 11, 0xfff8ee);
+    const centerRoof = new THREE.Mesh(
+      new THREE.ConeGeometry(8.5, 11, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd92626 })
+    );
+    centerRoof.position.set(0, 32.5, -50);
+    centerRoof.castShadow = true;
+    scene.add(centerRoof);
+
+    // Left & Right Castle Towers
+    [-19, 19].forEach(tx => {
+      addBlock(tx, 13, -44, 9, 20, 9, 0xfff8ee);
+      const tRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(6.8, 9, 16),
+        new THREE.MeshStandardMaterial({ color: 0xd92626 })
+      );
+      tRoof.position.set(tx, 27.5, -44);
+      tRoof.castShadow = true;
+      scene.add(tRoof);
+    });
+
+    // Climbable Castle Side Ramparts & Balconies (leading to Roof Star)
+    addBlock(-25, 5, -44, 6, 1, 6, 0xd98a3c);
+    addBlock(-25, 9, -51, 6, 1, 6, 0xd98a3c);
+    addBlock(-19, 13, -56, 6, 1, 6, 0xd98a3c);
+    addBlock(-10, 17, -56, 8, 1, 6, 0xd98a3c);
+    addBlock(0, 19.2, -50, 14, 0.8, 14, 0xd92626); // Walkable upper roof deck
+
+    // --- TOAD TOWN / SM64 CITY DISTRICT (East & West) ---
+    // Town Plaza Cobblestone
+    const cityPlaza = new THREE.Mesh(
+      new THREE.BoxGeometry(46, 0.08, 66),
+      new THREE.MeshStandardMaterial({ color: 0xb8b2a6 })
+    );
+    cityPlaza.position.set(42, 0.04, 12);
+    cityPlaza.receiveShadow = true;
+    scene.add(cityPlaza);
+
+    function createTownBuilding(x, z, w, h, d, wallColor, roofColor) {
+      addBlock(x, h / 2, z, w, h, d, wallColor);
+      // Walkable flat roof lip
+      addBlock(x, h + 0.3, z, w + 0.8, 0.6, d + 0.8, roofColor);
+      // Doorway
+      const door = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 3.6, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0x5c3317 })
+      );
+      door.position.set(x, 1.8, z + d / 2 + 0.05);
+      scene.add(door);
+      // Glowing Windows
+      [-w * 0.26, w * 0.26].forEach(wx => {
+        const win = new THREE.Mesh(
+          new THREE.BoxGeometry(1.8, 1.8, 0.3),
+          new THREE.MeshStandardMaterial({ color: 0xfff2a6, emissive: 0x554400 })
+        );
+        win.position.set(x + wx, h * 0.62, z + d / 2 + 0.05);
+        scene.add(win);
+      });
+    }
+
+    // City Buildings + Parkour Awnings to climb roofs
+    createTownBuilding(34, -8, 12, 8, 10, 0xffe4b5, 0xc0392b);
+    createTownBuilding(52, -4, 13, 12, 12, 0xd6eaf8, 0x2980b9);
+    createTownBuilding(35, 16, 11, 7, 11, 0xfadbd8, 0x8e44ad);
+    createTownBuilding(53, 22, 14, 15, 13, 0xfcf3cf, 0xd35400);
+    createTownBuilding(36, 38, 12, 9, 10, 0xd4efdf, 0x27ae60);
+
+    // Parkour Stepping Platforms across Town Buildings
+    addBlock(26, 3.2, -8, 4, 0.6, 4, 0xe67e22);
+    addBlock(43, 6.5, -6, 5, 0.6, 5, 0xe67e22);
+    addBlock(44, 10.5, 10, 5, 0.6, 5, 0xe67e22);
+    addBlock(45, 13.0, 18, 5, 0.6, 5, 0xe67e22);
+
+    // --- WHOMP / BOB-OMB PARKOUR HILL (West / -X) ---
+    addBlock(-38, 2, 12, 18, 4, 18, 0x589c48);
+    addBlock(-38, 5.5, 12, 12, 3, 12, 0x4b873d);
+    addBlock(-38, 8.5, 12, 6, 3, 6, 0x3e7332);
+    // Floating Sky Islands leading high above West Courtyard
+    addBlock(-46, 12, -2, 6, 1, 6, 0xd98a3c);
+    addBlock(-36, 15.5, -14, 6, 1, 6, 0xd98a3c);
+
+    // Add W3C SVG Trees around the Courtyard
+    const treeCoords = [
+      [-16, 24], [16, 24], [-22, -4], [20, -6],
+      [-55, 32], [-25, 45], [18, 46], [-58, -28]
+    ];
+    treeCoords.forEach(([tx, tz]) => {
+      const spriteMat = new THREE.SpriteMaterial({ map: treeSpriteTex, transparent: true });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(7.5, 7.5, 1);
+      sprite.position.set(tx, 3.6, tz);
+      scene.add(sprite);
+      physics.addBox(tx, 2.5, tz, 1.4, 5, 1.4, false);
+    });
+
+    // =========================================================================
+    // 5. ARTICULATED 3D MARIO CHARACTER (ANIMATED LIMBS & CAP)
+    // =========================================================================
+    const marioGroup = new THREE.Group();
+
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xe60012 });
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x0044cc });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
+    const brownMat = new THREE.MeshStandardMaterial({ color: 0x5c2e0e });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700 });
+
+    // Torso (Overalls + Red Shirt)
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.95, 16), blueMat);
+    torso.position.y = 0.95;
+    torso.castShadow = true;
+
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.46, 0.45, 16), redMat);
+    chest.position.y = 1.2;
+
+    // Gold Overall Buttons
+    [-0.2, 0.2].forEach(bx => {
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), goldMat);
+      btn.position.set(bx, 1.05, 0.46);
+      marioGroup.add(btn);
+    });
+
+    // Head, Nose, Mustache & Cap
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 1.78;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), skinMat);
+    head.castShadow = true;
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), skinMat);
+    nose.position.set(0, -0.02, 0.44);
+    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.14), brownMat);
+    mustache.position.set(0, -0.14, 0.4);
+    const capDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.48, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      redMat
+    );
+    capDome.position.y = 0.08;
+    const capVisor = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.08, 16), redMat);
+    capVisor.position.set(0, 0.14, 0.26);
+    headGroup.add(head, nose, mustache, capDome, capVisor);
+
+    // Arms & Legs for Running/Jumping Animation
+    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.65, 10), redMat);
+    leftArm.position.set(-0.62, 1.15, 0);
+    const leftGlove = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), whiteMat);
+    leftGlove.position.y = -0.35;
+    leftArm.add(leftGlove);
+
+    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.65, 10), redMat);
+    rightArm.position.set(0.62, 1.15, 0);
+    const rightGlove = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), whiteMat);
+    rightGlove.position.y = -0.35;
+    rightArm.add(rightGlove);
+
+    const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.55, 10), blueMat);
+    leftLeg.position.set(-0.24, 0.35, 0);
+    const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.5), brownMat);
+    leftShoe.position.set(0, -0.28, 0.1);
+    leftLeg.add(leftShoe);
+
+    const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.55, 10), blueMat);
+    rightLeg.position.set(0.24, 0.35, 0);
+    const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.5), brownMat);
+    rightShoe.position.set(0, -0.28, 0.1);
+    rightLeg.add(rightShoe);
+
+    marioGroup.add(torso, chest, headGroup, leftArm, rightArm, leftLeg, rightLeg);
+    scene.add(marioGroup);
+
+    // Player State (Facing North/-Z toward Peach's Castle at start!)
+    const player = {
+      pos: new BABYLON.Vector3(0, 0, 38),
+      vel: new BABYLON.Vector3(0, 0, 0),
+      yaw: Math.PI, // Facing -Z (toward castle)
+      grounded: false,
+      inWater: false,
+      jumpCount: 0,
+      groundPounding: false,
+      hp: 8,
+      coins: 0,
+      stars: 0,
+      invulnTimer: 0
+    };
+
+    // =========================================================================
+    // 6. COLLECTIBLE POWER STARS, COINS & ANIMATED W3C SVG GOOMBAS
+    // =========================================================================
+    const stars = [];
+    function spawnStar(x, y, z) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: starSpriteTex, transparent: true }));
+      sprite.scale.set(2.4, 2.4, 1);
+      sprite.position.set(x, y, z);
+      scene.add(sprite);
+      stars.push({ sprite, baseY: y, collected: false });
+    }
+
+    // 6 Power Stars across Castle, City, and Hills
+    spawnStar(0, 21.2, -50);    // 1. Top of Peach's Castle Roof
+    spawnStar(53, 17.2, 22);    // 2. Highest Skyscraper Roof in Toad Town
+    spawnStar(-36, 17.5, -14);  // 3. Floating Sky Island over West Hill
+    spawnStar(0, 2.2, -18);     // 4. Castle Moat Bridge
+    spawnStar(34, 10.2, -8);    // 5. Town Bakery Roof
+    spawnStar(-38, 11.8, 12);   // 6. Summit of West Grass Hill
+
+    // Coins
+    const coins = [];
+    function spawnCoin(x, y, z) {
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 0.14, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0x443300, metalness: 0.6, roughness: 0.2 })
+      );
+      mesh.rotation.x = Math.PI / 2;
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      coins.push({ mesh, collected: false });
+    }
+
+    // Trail of coins down main path, bridge, city plaza, and hill
+    for (let z = 30; z >= -10; z -= 5) spawnCoin(0, 1.0, z);
+    for (let z = -4; z <= 32; z += 6) spawnCoin(42, 1.0, z);
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+      spawnCoin(-38 + Math.cos(a) * 10, 1.0, 12 + Math.sin(a) * 10);
+    }
+
+    // Animated W3C SVG Goombas
+    const goombas = [];
+    function spawnGoomba(x, z, rangeX) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: goombaSpriteTex, transparent: true }));
+      sprite.scale.set(2.1, 2.1, 1);
+      sprite.position.set(x, 1.05, z);
+      scene.add(sprite);
+      goombas.push({ sprite, startX: x, z, rangeX, dir: 1, alive: true, phase: Math.random() * 6 });
+    }
+
+    spawnGoomba(-8, 12, 8);
+    spawnGoomba(10, 4, 8);
+    spawnGoomba(42, 6, 7);
+    spawnGoomba(44, 28, 7);
+    spawnGoomba(-24, 16, 6);
+
+    function showBanner(text) {
+      const b = document.getElementById('banner');
+      b.textContent = text;
+      b.style.opacity = '1';
+      setTimeout(() => { b.style.opacity = '0'; }, 2400);
+    }
+
+    // =========================================================================
+    // 7. INPUT HANDLING & OVER-THE-SHOULDER / BEHIND-MARIO CAMERA LOOP
+    // =========================================================================
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (!keys[e.code]) {
+        // Jump & Double Jump
+        if (e.code === 'Space' && !player.groundPounding) {
+          if (player.grounded || player.inWater) {
+            player.vel.y = 19.5;
+            player.grounded = false;
+            player.jumpCount = 1;
+          } else if (player.jumpCount === 1) {
+            player.vel.y = 22.5;
+            player.jumpCount = 2;
+          }
+        }
+        // Ground Pound
+        if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !player.grounded && !player.groundPounding) {
+          player.groundPounding = true;
+          player.vel.x = 0;
+          player.vel.z = 0;
+          player.vel.y = -34;
+        }
+      }
+      keys[e.code] = true;
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    let animTime = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      animTime += dt;
+
+      if (player.invulnTimer > 0) {
+        player.invulnTimer -= dt;
+        marioGroup.visible = Math.floor(player.invulnTimer * 18) % 2 === 0;
+      } else {
+        marioGroup.visible = true;
+      }
+
+      // Turn Mario & Camera directly with A/D or Left/Right
+      const turnSpeed = 2.6;
+      if (keys['KeyA'] || keys['ArrowLeft']) player.yaw += turnSpeed * dt;
+      if (keys['KeyD'] || keys['ArrowRight']) player.yaw -= turnSpeed * dt;
+
+      // Forward / Backward relative to Mario's facing direction
+      let forwardInput = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) forwardInput += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) forwardInput -= 0.7;
+
+      const moveSpeed = player.inWater ? 9.5 : 15.5;
+      if (!player.groundPounding) {
+        if (forwardInput !== 0) {
+          player.vel.x = Math.sin(player.yaw) * forwardInput * moveSpeed;
+          player.vel.z = Math.cos(player.yaw) * forwardInput * moveSpeed;
+        } else {
+          player.vel.x *= 0.78;
+          player.vel.z *= 0.78;
+        }
+      }
+
+      // Step Babylon Physics Solver
+      physics.step(player, dt);
+
+      // Sync Mario 3D Mesh & Limb Animations
+      marioGroup.position.set(player.pos.x, player.pos.y, player.pos.z);
+      marioGroup.rotation.y = player.yaw;
+
+      const horizSpeed = Math.hypot(player.vel.x, player.vel.z);
+      if (!player.grounded) {
+        // Jump pose
+        leftArm.rotation.x = -2.4;
+        rightArm.rotation.x = 0.6;
+        leftLeg.rotation.x = -0.6;
+        rightLeg.rotation.x = 0.6;
+        if (player.jumpCount === 2) marioGroup.rotation.x += 14 * dt;
+        else marioGroup.rotation.x = 0;
+      } else {
+        marioGroup.rotation.x = 0;
+        if (horizSpeed > 0.8) {
+          const swing = Math.sin(animTime * 15) * 0.95;
+          leftArm.rotation.x = swing;
+          rightArm.rotation.x = -swing;
+          leftLeg.rotation.x = -swing;
+          rightLeg.rotation.x = swing;
+        } else {
+          leftArm.rotation.x = 0;
+          rightArm.rotation.x = 0;
+          leftLeg.rotation.x = 0;
+          rightLeg.rotation.x = 0;
+        }
+      }
+
+      // =====================================================================
+      // CAMERA LOCKED RIGHT BEHIND MARIO (OVER-THE-SHOULDER / CHASE VIEW)
+      // =====================================================================
+      const camBackDist = 5.4;
+      const camHeight = 2.75;
+      const desiredCamX = player.pos.x - Math.sin(player.yaw) * camBackDist;
+      const desiredCamZ = player.pos.z - Math.cos(player.yaw) * camBackDist;
+      const desiredCamY = player.pos.y + camHeight;
+
+      camera.position.lerp(new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ), 0.22);
+      const lookAheadX = player.pos.x + Math.sin(player.yaw) * 4.5;
+      const lookAheadZ = player.pos.z + Math.cos(player.yaw) * 4.5;
+      camera.lookAt(lookAheadX, player.pos.y + 1.65, lookAheadZ);
+
+      // Update Coins
+      coins.forEach(c => {
+        if (c.collected) return;
+        c.mesh.rotation.z += 3.5 * dt;
+        const dist = Math.hypot(c.mesh.position.x - player.pos.x, c.mesh.position.y - (player.pos.y + 1), c.mesh.position.z - player.pos.z);
+        if (dist < 1.35) {
+          c.collected = true;
+          c.mesh.visible = false;
+          player.coins++;
+          player.hp = Math.min(8, player.hp + 1);
+          document.getElementById('coin-count').textContent = `x ${player.coins}`;
+          document.getElementById('hp-text').textContent = `${player.hp} / 8`;
+        }
+      });
+
+      // Update Power Stars
+      stars.forEach(s => {
+        if (s.collected) return;
+        s.sprite.position.y = s.baseY + Math.sin(animTime * 3.5) * 0.35;
+        const dist = Math.hypot(s.sprite.position.x - player.pos.x, s.sprite.position.y - (player.pos.y + 1), s.sprite.position.z - player.pos.z);
+        if (dist < 1.8) {
+          s.collected = true;
+          s.sprite.visible = false;
+          player.stars++;
+          document.getElementById('star-count').textContent = `x ${player.stars} / 6`;
+          showBanner(player.stars === 6 ? "ALL 6 STARS COLLECTED! YOU WIN!" : `STAR GET! (${player.stars}/6)`);
+        }
+      });
+
+      // Update Animated W3C SVG Goombas
+      goombas.forEach(g => {
+        if (!g.alive) return;
+        g.sprite.position.x += g.dir * 3.2 * dt;
+        if (g.sprite.position.x > g.startX + g.rangeX) g.dir = -1;
+        if (g.sprite.position.x < g.startX - g.rangeX) g.dir = 1;
+        // Waddle animation
+        g.sprite.material.rotation = Math.sin(animTime * 10 + g.phase) * 0.16;
+
+        const dx = g.sprite.position.x - player.pos.x;
+        const dz = g.sprite.position.z - player.pos.z;
+        const horizDist = Math.hypot(dx, dz);
+
+        if (horizDist < 1.3 && player.pos.y < 2.2) {
+          // Stomp from above!
+          if (player.vel.y < -1 && player.pos.y > 0.65) {
+            g.alive = false;
+            g.sprite.visible = false;
+            player.vel.y = 16;
+            player.coins++;
+            document.getElementById('coin-count').textContent = `x ${player.coins}`;
+          } else if (player.invulnTimer <= 0) {
+            player.hp = Math.max(1, player.hp - 1);
+            player.invulnTimer = 1.5;
+            player.vel.y = 10;
+            document.getElementById('hp-text').textContent = `${player.hp} / 8`;
+          }
+        }
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

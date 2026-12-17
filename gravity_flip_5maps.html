@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GRAVITY FLIP // 5-MAP EDITION</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #07070d;
+    color: #fff;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 960px;
+    height: 540px;
+    box-shadow: 0 0 50px rgba(0, 240, 255, 0.25), 0 0 100px rgba(255, 0, 128, 0.15);
+    border: 2px solid #22253a;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #0a0a12;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+  .controls-bar {
+    margin-top: 14px;
+    display: flex;
+    gap: 20px;
+    font-size: 13px;
+    color: #8a94b8;
+    letter-spacing: 0.5px;
+  }
+  .controls-bar span b {
+    color: #00f0ff;
+    background: #141829;
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid #273052;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="game" width="960" height="540"></canvas>
+</div>
+<div class="controls-bar">
+  <span><b>1-5 / CLICK</b> Select Map</span>
+  <span><b>SPACE / W / CLICK</b> Jump &amp; Orb</span>
+  <span><b>R</b> Restart Map</span>
+  <span><b>ESC</b> Map Menu</span>
+  <span><b>M</b> Mute Audio</span>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // --- SYNTH AUDIO ENGINE ---
+  let audioCtx = null;
+  let muted = false;
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+    }
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function sfxJump() { playTone(260, 'square', 0.14, 0.09, 580); }
+  function sfxFlip() { playTone(320, 'sawtooth', 0.18, 0.11, 760); }
+  function sfxCombo(combo) {
+    const base = 440 + Math.min(combo, 20) * 35;
+    playTone(base, 'triangle', 0.16, 0.14, base * 1.5);
+  }
+  function sfxCrash() {
+    playTone(150, 'sawtooth', 0.35, 0.2, 35);
+    playTone(95, 'square', 0.3, 0.18, 28);
+  }
+  function sfxWin() {
+    playTone(523.25, 'triangle', 0.15, 0.16);
+    setTimeout(() => playTone(659.25, 'triangle', 0.15, 0.16), 110);
+    setTimeout(() => playTone(783.99, 'triangle', 0.15, 0.16), 220);
+    setTimeout(() => playTone(1046.5, 'triangle', 0.4, 0.2), 330);
+  }
+
+  // --- 5 DISTINCT MAPS CONFIGURATION ---
+  const MAPS = [
+    {
+      id: 0,
+      name: "NEON GENESIS",
+      difficulty: "EASY • 2★",
+      diffColor: "#00ff9d",
+      speed: 440,
+      length: 9500,
+      hue: 195,
+      accent: "#00f0ff",
+      flipColor: "#ff00aa",
+      desc: "Smooth rhythm jumps & introductory gravity pads."
+    },
+    {
+      id: 1,
+      name: "SOLAR INVERSION",
+      difficulty: "NORMAL • 4★",
+      diffColor: "#ffea00",
+      speed: 495,
+      length: 12000,
+      hue: 32,
+      accent: "#ffaa00",
+      flipColor: "#00e5ff",
+      desc: "High-arc boost orbs paired with ceiling reversals."
+    },
+    {
+      id: 2,
+      name: "CYBER ABYSS",
+      difficulty: "HARD • 6★",
+      diffColor: "#ff7b00",
+      speed: 545,
+      length: 14500,
+      hue: 275,
+      accent: "#b84dff",
+      flipColor: "#00ffaa",
+      desc: "Rapid floor-to-ceiling flips and triple spike clusters."
+    },
+    {
+      id: 3,
+      name: "CRIMSON REACTOR",
+      difficulty: "INSANE • 8★",
+      diffColor: "#ff2a6d",
+      speed: 600,
+      length: 17000,
+      hue: 348,
+      accent: "#ff2a6d",
+      flipColor: "#ffea00",
+      desc: "Relentless orb chains and tight surface switches."
+    },
+    {
+      id: 4,
+      name: "OMEGA SINGULARITY",
+      difficulty: "DEMON • 10★",
+      diffColor: "#ff0044",
+      speed: 660,
+      length: 20000,
+      hue: 155,
+      accent: "#00ff88",
+      flipColor: "#ff0055",
+      desc: "Maximum velocity chaos. Zero room for hesitation."
+    }
+  ];
+
+  // Saved progress per map
+  const mapStats = MAPS.map(() => ({ bestPct: 0, bestScore: 0, cleared: false }));
+
+  // --- PHYSICS CONSTANTS ---
+  const GRAVITY = 2850;
+  const JUMP_VEL = 790;
+  const ORB_VEL = 840;
+  const PLAYER_SIZE = 32;
+  const PLAYER_X = 190;
+
+  // --- GAME STATE ---
+  let state = 'MENU'; // MENU, PLAYING, DEAD, WIN
+  let currentMapIdx = 0;
+  let hoveredMapIdx = 0;
+  let attempt = 1;
+  let score = 0;
+  let combo = 0;
+  let maxCombo = 0;
+  let distance = 0;
+  let shakeTime = 0;
+  let shakeMag = 0;
+  let pulseScale = 1;
+  let beatTimer = 0;
+
+  // Input buffering
+  let jumpHeld = false;
+  let jumpBufferTimer = 0;
+  let orbCanTrigger = false;
+
+  // Player
+  const player = {
+    y: H - 70 - PLAYER_SIZE,
+    vy: 0,
+    gravDir: 1,
+    grounded: false,
+    rotation: 0,
+    trail: [],
+    squashX: 1,
+    squashY: 1
+  };
+
+  // World entities
+  let platforms = [];
+  let spikes = [];
+  let orbs = [];
+  let particles = [];
+  let floatingTexts = [];
+
+  // Deterministic pseudo-random generator so each of the 5 maps has a consistent, learnable layout!
+  function createRNG(seed) {
+    let s = seed * 9301 + 49297;
+    return function() {
+      s = (s * 1664525 + 1013904223) % 4294967296;
+      return s / 4294967296;
+    };
+  }
+
+  function spawnParticles(x, y, color, count = 12, speed = 260) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (0.3 + Math.random() * 0.7) * speed;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 3 + Math.random() * 4,
+        color,
+        life: 0.35 + Math.random() * 0.3,
+        maxLife: 0.65
+      });
+    }
+  }
+
+  function addFloatingText(x, y, text, color) {
+    floatingTexts.push({ x, y, text, color, life: 0.85, vy: -55 });
+  }
+
+  // --- BUILD HAND-TUNED PROCEDURAL MAP LAYOUT ---
+  function buildMap(mapIdx) {
+    const map = MAPS[mapIdx];
+    const rng = createRNG(mapIdx + 101);
+
+    platforms = [];
+    spikes = [];
+    orbs = [];
+    particles = [];
+    floatingTexts = [];
+
+    // Full floor & ceiling base
+    platforms.push({ x: -100, y: H - 70, w: map.length + 1200, h: 70, type: 'NORMAL', side: 'FLOOR' });
+    platforms.push({ x: -100, y: 0, w: map.length + 1200, h: 70, type: 'NORMAL', side: 'CEILING' });
+
+    let cursorX = 950;
+    let currentSide = 'FLOOR';
+    const endBuffer = map.length - 650;
+
+    while (cursorX < endBuffer) {
+      const progress = cursorX / map.length;
+      const spacing = Math.max(460, 660 - mapIdx * 38 - progress * 50);
+      const roll = rng();
+
+      // Map-tailored obstacle archetypes
+      if (mapIdx === 0) {
+        // MAP 1: NEON GENESIS (Single/Double spikes + clear gravity pads)
+        if (roll < 0.45) {
+          const count = rng() < 0.35 ? 2 : 1;
+          for (let i = 0; i < count; i++) {
+            spikes.push({
+              x: cursorX + 120 + i * 32,
+              y: currentSide === 'FLOOR' ? H - 70 : 70,
+              dir: currentSide === 'FLOOR' ? 1 : -1,
+              scored: false
+            });
+          }
+          if (rng() < 0.5) {
+            orbs.push({
+              x: cursorX + 136,
+              y: currentSide === 'FLOOR' ? H - 170 : 170,
+              r: 17, type: 'JUMP_ORB', triggered: false, pulse: 0
+            });
+          }
+        } else {
+          // Gravity Flip Pad
+          platforms.push({
+            x: cursorX + 80,
+            y: currentSide === 'FLOOR' ? H - 74 : 0,
+            w: 150, h: 74,
+            type: 'GRAVITY_FLIP', side: currentSide
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+          spikes.push({
+            x: cursorX + 360,
+            y: currentSide === 'FLOOR' ? H - 70 : 70,
+            dir: currentSide === 'FLOOR' ? 1 : -1,
+            scored: false
+          });
+        }
+      } else if (mapIdx === 1) {
+        // MAP 2: SOLAR INVERSION (Boost orbs + double spikes + ceiling flips)
+        if (roll < 0.38) {
+          const count = 2;
+          for (let i = 0; i < count; i++) {
+            spikes.push({
+              x: cursorX + 110 + i * 32,
+              y: currentSide === 'FLOOR' ? H - 70 : 70,
+              dir: currentSide === 'FLOOR' ? 1 : -1,
+              scored: false
+            });
+          }
+          orbs.push({
+            x: cursorX + 142,
+            y: currentSide === 'FLOOR' ? H - 175 : 175,
+            r: 17, type: 'FLIP_ORB', triggered: false, pulse: 0
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+        } else if (roll < 0.72) {
+          platforms.push({
+            x: cursorX + 70,
+            y: currentSide === 'FLOOR' ? H - 74 : 0,
+            w: 135, h: 74,
+            type: 'GRAVITY_FLIP', side: currentSide
+          });
+          const oldSide = currentSide;
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+          // Spikes on old side after pad
+          spikes.push({
+            x: cursorX + 240,
+            y: oldSide === 'FLOOR' ? H - 70 : 70,
+            dir: oldSide === 'FLOOR' ? 1 : -1,
+            scored: false
+          });
+        } else {
+          for (let i = 0; i < 3; i++) {
+            spikes.push({
+              x: cursorX + 120 + i * 32,
+              y: currentSide === 'FLOOR' ? H - 70 : 70,
+              dir: currentSide === 'FLOOR' ? 1 : -1,
+              scored: false
+            });
+          }
+        }
+      } else if (mapIdx === 2) {
+        // MAP 3: CYBER ABYSS (Rapid alternating surface flips)
+        if (roll < 0.5) {
+          platforms.push({
+            x: cursorX + 60,
+            y: currentSide === 'FLOOR' ? H - 74 : 0,
+            w: 120, h: 74,
+            type: 'GRAVITY_FLIP', side: currentSide
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+
+          spikes.push({
+            x: cursorX + 270,
+            y: currentSide === 'FLOOR' ? H - 70 : 70,
+            dir: currentSide === 'FLOOR' ? 1 : -1,
+            scored: false
+          });
+          spikes.push({
+            x: cursorX + 302,
+            y: currentSide === 'FLOOR' ? H - 70 : 70,
+            dir: currentSide === 'FLOOR' ? 1 : -1,
+            scored: false
+          });
+        } else {
+          for (let i = 0; i < 3; i++) {
+            spikes.push({
+              x: cursorX + 100 + i * 32,
+              y: currentSide === 'FLOOR' ? H - 70 : 70,
+              dir: currentSide === 'FLOOR' ? 1 : -1,
+              scored: false
+            });
+          }
+          orbs.push({
+            x: cursorX + 148,
+            y: H / 2,
+            r: 17, type: 'FLIP_ORB', triggered: false, pulse: 0
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+        }
+      } else if (mapIdx === 3) {
+        // MAP 4: CRIMSON REACTOR (Orb chains + staggered floor/ceiling hazards)
+        if (roll < 0.45) {
+          for (let i = 0; i < 3; i++) {
+            spikes.push({
+              x: cursorX + 90 + i * 32,
+              y: currentSide === 'FLOOR' ? H - 70 : 70,
+              dir: currentSide === 'FLOOR' ? 1 : -1,
+              scored: false
+            });
+          }
+          orbs.push({
+            x: cursorX + 138,
+            y: currentSide === 'FLOOR' ? H - 175 : 175,
+            r: 16, type: 'JUMP_ORB', triggered: false, pulse: 0
+          });
+          orbs.push({
+            x: cursorX + 290,
+            y: H / 2,
+            r: 16, type: 'FLIP_ORB', triggered: false, pulse: 0
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+        } else {
+          platforms.push({
+            x: cursorX + 50,
+            y: currentSide === 'FLOOR' ? H - 74 : 0,
+            w: 110, h: 74,
+            type: 'GRAVITY_FLIP', side: currentSide
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+          for (let i = 0; i < 3; i++) {
+            spikes.push({
+              x: cursorX + 255 + i * 32,
+              y: currentSide === 'FLOOR' ? H - 70 : 70,
+              dir: currentSide === 'FLOOR' ? 1 : -1,
+              scored: false
+            });
+          }
+        }
+      } else {
+        // MAP 5: OMEGA SINGULARITY (Relentless combos, triple spikes, back-to-back flips)
+        if (roll < 0.4) {
+          for (let i = 0; i < 3; i++) {
+            spikes.push({
+              x: cursorX + 80 + i * 32,
+              y: currentSide === 'FLOOR' ? H - 70 : 70,
+              dir: currentSide === 'FLOOR' ? 1 : -1,
+              scored: false
+            });
+          }
+          orbs.push({
+            x: cursorX + 128,
+            y: H / 2,
+            r: 16, type: 'FLIP_ORB', triggered: false, pulse: 0
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+          spikes.push({
+            x: cursorX + 310,
+            y: currentSide === 'FLOOR' ? H - 70 : 70,
+            dir: currentSide === 'FLOOR' ? 1 : -1,
+            scored: false
+          });
+          spikes.push({
+            x: cursorX + 342,
+            y: currentSide === 'FLOOR' ? H - 70 : 70,
+            dir: currentSide === 'FLOOR' ? 1 : -1,
+            scored: false
+          });
+        } else {
+          platforms.push({
+            x: cursorX + 45,
+            y: currentSide === 'FLOOR' ? H - 74 : 0,
+            w: 100, h: 74,
+            type: 'GRAVITY_FLIP', side: currentSide
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+          orbs.push({
+            x: cursorX + 245,
+            y: currentSide === 'FLOOR' ? H - 170 : 170,
+            r: 16, type: 'FLIP_ORB', triggered: false, pulse: 0
+          });
+          currentSide = currentSide === 'FLOOR' ? 'CEILING' : 'FLOOR';
+        }
+      }
+
+      cursorX += spacing;
+    }
+  }
+
+  function startMap(idx, resetAttempts = true) {
+    initAudio();
+    currentMapIdx = idx;
+    if (resetAttempts) attempt = 1;
+    state = 'PLAYING';
+    score = 0;
+    combo = 0;
+    maxCombo = 0;
+    distance = 0;
+    player.y = H - 70 - PLAYER_SIZE;
+    player.vy = 0;
+    player.gravDir = 1;
+    player.grounded = true;
+    player.rotation = 0;
+    player.trail = [];
+    jumpBufferTimer = 0;
+    buildMap(idx);
+  }
+
+  function recordProgress() {
+    const map = MAPS[currentMapIdx];
+    const pct = Math.min(100, Math.floor((distance / map.length) * 100));
+    const st = mapStats[currentMapIdx];
+    if (pct > st.bestPct) st.bestPct = pct;
+    if (score > st.bestScore) st.bestScore = score;
+  }
+
+  function crashPlayer() {
+    if (state !== 'PLAYING') return;
+    state = 'DEAD';
+    sfxCrash();
+    shakeTime = 0.35;
+    shakeMag = 14;
+    recordProgress();
+    const map = MAPS[currentMapIdx];
+    spawnParticles(PLAYER_X + PLAYER_SIZE / 2, player.y + PLAYER_SIZE / 2, '#ff0055', 32, 420);
+    spawnParticles(PLAYER_X + PLAYER_SIZE / 2, player.y + PLAYER_SIZE / 2, map.accent, 20, 320);
+  }
+
+  function winMap() {
+    if (state !== 'PLAYING') return;
+    state = 'WIN';
+    sfxWin();
+    const st = mapStats[currentMapIdx];
+    st.bestPct = 100;
+    st.cleared = true;
+    if (score > st.bestScore) st.bestScore = score;
+    const map = MAPS[currentMapIdx];
+    spawnParticles(PLAYER_X + PLAYER_SIZE / 2, player.y + PLAYER_SIZE / 2, map.accent, 45, 460);
+    spawnParticles(PLAYER_X + PLAYER_SIZE / 2, player.y + PLAYER_SIZE / 2, '#ffea00', 30, 360);
+  }
+
+  function incrementCombo(x, y, bonus = 100, label = '') {
+    combo++;
+    if (combo > maxCombo) maxCombo = combo;
+    const mult = Math.min(8, 1 + Math.floor(combo / 3));
+    const pts = bonus * mult;
+    score += pts;
+    sfxCombo(combo);
+    pulseScale = 1.028;
+    const text = label ? `${label} +${pts}` : `${combo}x COMBO! +${pts}`;
+    addFloatingText(x, y, text, combo >= 6 ? '#ffea00' : MAPS[currentMapIdx].accent);
+  }
+
+  // --- MENU CARD GEOMETRY ---
+  function getCardRects() {
+    const cards = [];
+    const cardW = 166;
+    const cardH = 265;
+    const gap = 16;
+    const totalW = MAPS.length * cardW + (MAPS.length - 1) * gap;
+    const startX = (W - totalW) / 2;
+    const startY = 165;
+    for (let i = 0; i < MAPS.length; i++) {
+      cards.push({
+        idx: i,
+        x: startX + i * (cardW + gap),
+        y: startY,
+        w: cardW,
+        h: cardH
+      });
+    }
+    return cards;
+  }
+
+  // --- INPUT HANDLING ---
+  function pressJump() {
+    initAudio();
+    if (state === 'DEAD') {
+      attempt++;
+      startMap(currentMapIdx, false);
+      return;
+    }
+    if (state === 'WIN') {
+      const next = (currentMapIdx + 1) % MAPS.length;
+      startMap(next, true);
+      return;
+    }
+    if (state === 'PLAYING') {
+      jumpHeld = true;
+      jumpBufferTimer = 0.14;
+      orbCanTrigger = true;
+    }
+  }
+
+  function releaseJump() {
+    jumpHeld = false;
+    orbCanTrigger = false;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (state === 'MENU') {
+      if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) {
+        const idx = parseInt(e.code.replace('Digit', ''), 10) - 1;
+        startMap(idx, true);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        hoveredMapIdx = (hoveredMapIdx + 1) % MAPS.length;
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        hoveredMapIdx = (hoveredMapIdx + MAPS.length - 1) % MAPS.length;
+      } else if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        startMap(hoveredMapIdx, true);
+      } else if (e.code === 'KeyM') {
+        muted = !muted;
+      }
+      return;
+    }
+
+    if (e.code === 'Escape') {
+      recordProgress();
+      state = 'MENU';
+      return;
+    }
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      if (!e.repeat) pressJump();
+    } else if (e.code === 'KeyR') {
+      attempt++;
+      startMap(currentMapIdx, false);
+    } else if (e.code === 'KeyM') {
+      muted = !muted;
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      releaseJump();
+    }
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (state !== 'MENU') return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (W / rect.width);
+    const my = (e.clientY - rect.top) * (H / rect.height);
+    for (const c of getCardRects()) {
+      if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
+        hoveredMapIdx = c.idx;
+      }
+    }
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    initAudio();
+    if (state === 'MENU') {
+      const rect = canvas.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (W / rect.width);
+      const my = (e.clientY - rect.top) * (H / rect.height);
+      for (const c of getCardRects()) {
+        if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
+          startMap(c.idx, true);
+          return;
+        }
+      }
+      return;
+    }
+    pressJump();
+  });
+
+  window.addEventListener('mouseup', releaseJump);
+  canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (state === 'MENU') {
+      startMap(hoveredMapIdx, true);
+    } else {
+      pressJump();
+    }
+  }, { passive: false });
+  window.addEventListener('touchend', releaseJump);
+
+  // --- UPDATE LOOP ---
+  function update(dt) {
+    beatTimer += dt;
+    if (beatTimer >= 0.44) {
+      beatTimer -= 0.44;
+      if (state === 'PLAYING') pulseScale = 1.014;
+    }
+    pulseScale += (1 - pulseScale) * Math.min(1, dt * 14);
+    if (shakeTime > 0) shakeTime -= dt;
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    if (state !== 'PLAYING') return;
+
+    const map = MAPS[currentMapIdx];
+    const dx = map.speed * dt;
+    distance += dx;
+    score += Math.floor(dx * 0.06);
+
+    if (distance >= map.length) {
+      winMap();
+      return;
+    }
+
+    if (jumpBufferTimer > 0) jumpBufferTimer -= dt;
+
+    // Orb interactions
+    for (const orb of orbs) {
+      orb.pulse += dt * 7;
+      const screenX = orb.x - distance;
+      const px = PLAYER_X + PLAYER_SIZE / 2;
+      const py = player.y + PLAYER_SIZE / 2;
+      const dist = Math.hypot(px - screenX, py - orb.y);
+
+      if (!orb.triggered && orbCanTrigger && dist < orb.r + PLAYER_SIZE * 0.65) {
+        orb.triggered = true;
+        orbCanTrigger = false;
+        jumpBufferTimer = 0;
+        player.grounded = false;
+
+        if (orb.type === 'FLIP_ORB') {
+          player.gravDir *= -1;
+          player.vy = player.gravDir * 280;
+          sfxFlip();
+          spawnParticles(screenX, orb.y, map.flipColor, 18, 300);
+          incrementCombo(screenX, orb.y - 20, 150, 'GRAV ORB!');
+        } else {
+          player.vy = -player.gravDir * ORB_VEL;
+          sfxJump();
+          spawnParticles(screenX, orb.y, '#ffea00', 18, 300);
+          incrementCombo(screenX, orb.y - 20, 120, 'ORB BOOST!');
+        }
+        player.squashX = 0.72;
+        player.squashY = 1.32;
+      }
+    }
+
+    // Grounded Jump
+    if (player.grounded && (jumpBufferTimer > 0 || jumpHeld)) {
+      player.vy = -player.gravDir * JUMP_VEL;
+      player.grounded = false;
+      jumpBufferTimer = 0;
+      player.squashX = 0.75;
+      player.squashY = 1.3;
+      sfxJump();
+      const footY = player.gravDir === 1 ? player.y + PLAYER_SIZE : player.y;
+      spawnParticles(PLAYER_X + PLAYER_SIZE / 2, footY, map.accent, 8, 180);
+    }
+
+    // Gravity integration
+    player.vy += player.gravDir * GRAVITY * dt;
+    player.y += player.vy * dt;
+
+    player.squashX += (1 - player.squashX) * Math.min(1, dt * 16);
+    player.squashY += (1 - player.squashY) * Math.min(1, dt * 16);
+
+    // Surface Collisions
+    const wasGrounded = player.grounded;
+    player.grounded = false;
+    const pLeft = distance + PLAYER_X;
+    const pRight = pLeft + PLAYER_SIZE;
+
+    for (const plat of platforms) {
+      if (pRight > plat.x + 2 && pLeft < plat.x + plat.w - 2) {
+        if (plat.side === 'FLOOR' && player.gravDir === 1 && player.y + PLAYER_SIZE >= plat.y && player.vy >= 0) {
+          player.y = plat.y - PLAYER_SIZE;
+          player.vy = 0;
+          player.grounded = true;
+
+          if (!wasGrounded) {
+            player.squashX = 1.28;
+            player.squashY = 0.74;
+          }
+
+          if (plat.type === 'GRAVITY_FLIP') {
+            player.gravDir = -1;
+            player.grounded = false;
+            player.vy = -340;
+            sfxFlip();
+            shakeTime = 0.1;
+            shakeMag = 4;
+            spawnParticles(PLAYER_X + PLAYER_SIZE / 2, plat.y, map.flipColor, 16, 260);
+            incrementCombo(PLAYER_X + 20, plat.y - 30, 125, 'GRAV FLIP!');
+          }
+        } else if (plat.side === 'CEILING' && player.gravDir === -1 && player.y <= plat.y + plat.h && player.vy <= 0) {
+          player.y = plat.y + plat.h;
+          player.vy = 0;
+          player.grounded = true;
+
+          if (!wasGrounded) {
+            player.squashX = 1.28;
+            player.squashY = 0.74;
+          }
+
+          if (plat.type === 'GRAVITY_FLIP') {
+            player.gravDir = 1;
+            player.grounded = false;
+            player.vy = 340;
+            sfxFlip();
+            shakeTime = 0.1;
+            shakeMag = 4;
+            spawnParticles(PLAYER_X + PLAYER_SIZE / 2, plat.y + plat.h, map.flipColor, 16, 260);
+            incrementCombo(PLAYER_X + 20, plat.y + plat.h + 30, 125, 'GRAV FLIP!');
+          }
+        }
+      }
+    }
+
+    if (player.y < 60 || player.y + PLAYER_SIZE > H - 60) {
+      crashPlayer();
+      return;
+    }
+
+    if (!player.grounded) {
+      player.rotation += player.gravDir * 7.8 * dt;
+    } else {
+      const snap = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
+      player.rotation += (snap - player.rotation) * Math.min(1, dt * 25);
+    }
+
+    // Spike collisions & dodge combos
+    const hbPad = 6;
+    const px1 = pLeft + hbPad;
+    const px2 = pRight - hbPad;
+    const py1 = player.y + hbPad;
+    const py2 = player.y + PLAYER_SIZE - hbPad;
+
+    for (const sp of spikes) {
+      if (sp.x > pRight + 50 || sp.x + 32 < pLeft - 50) continue;
+      const sx1 = sp.x + 8;
+      const sx2 = sp.x + 24;
+      const sy1 = sp.dir === 1 ? sp.y - 26 : sp.y + 4;
+      const sy2 = sp.dir === 1 ? sp.y - 4 : sp.y + 26;
+
+      if (px1 < sx2 && px2 > sx1 && py1 < sy2 && py2 > sy1) {
+        crashPlayer();
+        return;
+      }
+
+      if (!sp.scored && sp.x + 32 < pLeft) {
+        sp.scored = true;
+        incrementCombo(PLAYER_X, player.y - 16, 75);
+      }
+    }
+
+    // Trail
+    player.trail.unshift({ x: PLAYER_X + PLAYER_SIZE / 2, y: player.y + PLAYER_SIZE / 2, dir: player.gravDir });
+    if (player.trail.length > 18) player.trail.pop();
+    for (let i = 1; i < player.trail.length; i++) {
+      player.trail[i].x -= dx;
+    }
+  }
+
+  // --- RENDERING ---
+  function drawBackground(hue, scrollDist) {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, `hsl(${hue}, 55%, 8%)`);
+    grad.addColorStop(0.5, `hsl(${(hue + 25) % 360}, 60%, 11%)`);
+    grad.addColorStop(1, `hsl(${hue}, 55%, 8%)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = `hsla(${hue}, 90%, 60%, 0.08)`;
+    ctx.lineWidth = 1;
+    const gridSize = 60;
+    const offsetX = -(scrollDist * 0.35) % gridSize;
+
+    for (let x = offsetX; x < W; x += gridSize) {
+      ctx.beginPath();
+      ctx.moveTo(x, 70);
+      ctx.lineTo(x, H - 70);
+      ctx.stroke();
+    }
+    for (let y = 70; y <= H - 70; y += gridSize) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+  }
+
+  function drawMenu() {
+    const activeMap = MAPS[hoveredMapIdx];
+    drawBackground(activeMap.hue, performance.now() * 0.08);
+
+    // Header
+    ctx.textAlign = 'center';
+    ctx.font = '900 44px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = activeMap.accent;
+    ctx.shadowBlur = 22;
+    ctx.fillText('GRAVITY FLIP // SELECT MAP', W / 2, 82);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '600 15px sans-serif';
+    ctx.fillStyle = '#9aa5ce';
+    ctx.fillText('Choose a sector below (Click a card or press keys 1 – 5)', W / 2, 114);
+
+    // 5 Map Cards
+    const cards = getCardRects();
+    for (const c of cards) {
+      const m = MAPS[c.idx];
+      const st = mapStats[c.idx];
+      const isHovered = c.idx === hoveredMapIdx;
+
+      ctx.save();
+      if (isHovered) {
+        ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+        ctx.scale(1.04, 1.04);
+        ctx.translate(-(c.x + c.w / 2), -(c.y + c.h / 2));
+      }
+
+      // Card body
+      ctx.fillStyle = isHovered ? '#14192e' : '#0d101f';
+      ctx.strokeStyle = isHovered ? m.accent : '#252b45';
+      ctx.lineWidth = isHovered ? 3 : 1.5;
+      if (isHovered) {
+        ctx.shadowColor = m.accent;
+        ctx.shadowBlur = 18;
+      }
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Map Number Badge
+      ctx.fillStyle = m.accent;
+      ctx.font = '900 13px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`MAP 0${c.idx + 1}`, c.x + 14, c.y + 26);
+
+      if (st.cleared) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#00ff9d';
+        ctx.fillText('★ CLEARED', c.x + c.w - 14, c.y + 26);
+      }
+
+      // Decorative Mini Preview Banner
+      ctx.fillStyle = `hsla(${m.hue}, 65%, 18%, 0.85)`;
+      ctx.fillRect(c.x + 12, c.y + 38, c.w - 24, 56);
+      ctx.strokeStyle = m.accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(c.x + 12, c.y + 94);
+      ctx.lineTo(c.x + c.w - 12, c.y + 94);
+      ctx.stroke();
+
+      // Mini Spike & Cube Icon inside preview
+      ctx.fillStyle = m.accent;
+      ctx.fillRect(c.x + 30, c.y + 74, 18, 18);
+      ctx.fillStyle = '#ff2a6d';
+      ctx.beginPath();
+      ctx.moveTo(c.x + 95, c.y + 93);
+      ctx.lineTo(c.x + 105, c.y + 73);
+      ctx.lineTo(c.x + 115, c.y + 93);
+      ctx.fill();
+
+      // Map Title
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 15px sans-serif';
+      ctx.fillText(m.name, c.x + 14, c.y + 120);
+
+      // Difficulty Tag
+      ctx.fillStyle = m.diffColor;
+      ctx.font = '800 12px sans-serif';
+      ctx.fillText(m.difficulty, c.x + 14, c.y + 140);
+
+      // Description (wrapped manually)
+      ctx.fillStyle = '#9aa5ce';
+      ctx.font = '12px sans-serif';
+      const words = m.desc.split(' ');
+      let line = '';
+      let ly = c.y + 164;
+      for (const w of words) {
+        const test = line + w + ' ';
+        if (ctx.measureText(test).width > c.w - 28) {
+          ctx.fillText(line, c.x + 14, ly);
+          line = w + ' ';
+          ly += 16;
+        } else {
+          line = test;
+        }
+      }
+      ctx.fillText(line, c.x + 14, ly);
+
+      // Progress Bar at bottom of card
+      const barY = c.y + c.h - 34;
+      ctx.fillStyle = '#1b213b';
+      ctx.fillRect(c.x + 14, barY, c.w - 28, 8);
+      ctx.fillStyle = st.cleared ? '#00ff9d' : m.accent;
+      ctx.fillRect(c.x + 14, barY, (c.w - 28) * (st.bestPct / 100), 8);
+
+      ctx.fillStyle = '#cbd5f5';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText(`PROGRESS: ${st.bestPct}%`, c.x + 14, barY - 6);
+
+      ctx.restore();
+    }
+
+    // Bottom Play Prompt
+    ctx.textAlign = 'center';
+    ctx.font = '800 18px sans-serif';
+    ctx.fillStyle = activeMap.accent;
+    ctx.fillText(`CLICK "${activeMap.name}" OR PRESS SPACE TO LAUNCH`, W / 2, 485);
+  }
+
+  function drawGameplay() {
+    const map = MAPS[currentMapIdx];
+
+    ctx.save();
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeMag;
+      const sy = (Math.random() - 0.5) * shakeMag;
+      ctx.translate(sx, sy);
+    }
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(pulseScale, pulseScale);
+    ctx.translate(-W / 2, -H / 2);
+
+    drawBackground(map.hue, distance);
+
+    // Draw Finish Gate Portal
+    const finishScreenX = map.length - distance;
+    if (finishScreenX < W + 100 && finishScreenX > -100) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 255, 157, 0.16)';
+      ctx.fillRect(finishScreenX, 70, 60, H - 140);
+      ctx.strokeStyle = '#00ff9d';
+      ctx.lineWidth = 4;
+      ctx.shadowColor = '#00ff9d';
+      ctx.shadowBlur = 20;
+      ctx.strokeRect(finishScreenX, 70, 60, H - 140);
+      ctx.restore();
+    }
+
+    // Draw Platforms & Gravity Pads
+    for (const plat of platforms) {
+      const sx = plat.x - distance;
+      if (sx > W || sx + plat.w < 0) continue;
+
+      if (plat.type === 'GRAVITY_FLIP') {
+        ctx.fillStyle = '#240b29';
+        ctx.fillRect(sx, plat.y, plat.w, plat.h);
+
+        ctx.shadowColor = map.flipColor;
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = map.flipColor;
+        const stripY = plat.side === 'FLOOR' ? plat.y : plat.y + plat.h - 6;
+        ctx.fillRect(sx, stripY, plat.w, 6);
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center';
+        const arrow = plat.side === 'FLOOR' ? '▲ FLIP ▲' : '▼ FLIP ▼';
+        ctx.fillText(arrow, sx + plat.w / 2, plat.side === 'FLOOR' ? plat.y + 26 : plat.y + plat.h - 16);
+      } else {
+        ctx.fillStyle = '#0d1224';
+        ctx.fillRect(sx, plat.y, plat.w, plat.h);
+
+        ctx.shadowColor = map.accent;
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = map.accent;
+        const lineY = plat.side === 'FLOOR' ? plat.y : plat.y + plat.h - 4;
+        ctx.fillRect(sx, lineY, plat.w, 4);
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    // Draw Spikes
+    for (const sp of spikes) {
+      const sx = sp.x - distance;
+      if (sx > W + 40 || sx < -40) continue;
+
+      ctx.save();
+      ctx.beginPath();
+      if (sp.dir === 1) {
+        ctx.moveTo(sx, sp.y);
+        ctx.lineTo(sx + 16, sp.y - 32);
+        ctx.lineTo(sx + 32, sp.y);
+      } else {
+        ctx.moveTo(sx, sp.y);
+        ctx.lineTo(sx + 16, sp.y + 32);
+        ctx.lineTo(sx + 32, sp.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#140814';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ff2a6d';
+      ctx.shadowColor = '#ff2a6d';
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw Orbs
+    for (const orb of orbs) {
+      const sx = orb.x - distance;
+      if (sx > W + 40 || sx < -40) continue;
+
+      const isFlip = orb.type === 'FLIP_ORB';
+      const color = isFlip ? map.flipColor : '#ffea00';
+      const ringR = orb.r + Math.sin(orb.pulse) * 3;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(sx, orb.y, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(sx, orb.y, orb.r * 0.58, 0, Math.PI * 2);
+      ctx.fillStyle = orb.triggered ? '#ffffff' : color;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Player Trail
+    if (state === 'PLAYING' && player.trail.length > 1) {
+      for (let i = 0; i < player.trail.length - 1; i++) {
+        const pt = player.trail[i];
+        const alpha = (1 - i / player.trail.length) * 0.45;
+        ctx.fillStyle = pt.dir === 1 ? map.accent : map.flipColor;
+        ctx.globalAlpha = alpha;
+        const sz = PLAYER_SIZE * (1 - i / player.trail.length) * 0.7;
+        ctx.fillRect(pt.x - sz / 2, pt.y - sz / 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Player Cube
+    if (state !== 'DEAD') {
+      ctx.save();
+      ctx.translate(PLAYER_X + PLAYER_SIZE / 2, player.y + PLAYER_SIZE / 2);
+      ctx.rotate(player.rotation);
+      ctx.scale(player.squashX, player.squashY);
+
+      const mainColor = player.gravDir === 1 ? map.accent : map.flipColor;
+      ctx.shadowColor = mainColor;
+      ctx.shadowBlur = 16;
+
+      ctx.fillStyle = mainColor;
+      ctx.fillRect(-PLAYER_SIZE / 2, -PLAYER_SIZE / 2, PLAYER_SIZE, PLAYER_SIZE);
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#090b14';
+      ctx.fillRect(-PLAYER_SIZE / 2 + 5, -PLAYER_SIZE / 2 + 5, PLAYER_SIZE - 10, PLAYER_SIZE - 10);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(2, -6, 7, 7);
+      ctx.restore();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating Combo Popups
+    for (const ft of floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+      ctx.font = '900 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ft.color;
+      ctx.shadowColor = '#000';
+      ctx.shadowBlur = 6;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    // --- TOP HUD & MAP PROGRESS BAR ---
+    const pct = Math.min(100, Math.floor((distance / map.length) * 100));
+    const barW = 320;
+    const barX = (W - barW) / 2;
+
+    ctx.fillStyle = 'rgba(10, 14, 28, 0.85)';
+    ctx.fillRect(barX, 18, barW, 12);
+    ctx.strokeStyle = '#2b3459';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(barX, 18, barW, 12);
+
+    ctx.fillStyle = map.accent;
+    ctx.fillRect(barX, 18, barW * (pct / 100), 12);
+
+    ctx.textAlign = 'center';
+    ctx.font = '800 12px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`${map.name}  •  ${pct}%`, W / 2, 46);
+
+    ctx.textAlign = 'left';
+    ctx.font = '800 18px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`SCORE: ${score.toLocaleString()}`, 22, 34);
+    ctx.font = '700 13px sans-serif';
+    ctx.fillStyle = '#8a94b8';
+    ctx.fillText(`ATTEMPT ${attempt}  •  [ESC] MENU`, 22, 52);
+
+    if (combo > 0 && state === 'PLAYING') {
+      const mult = Math.min(8, 1 + Math.floor(combo / 3));
+      ctx.textAlign = 'right';
+      ctx.font = '900 24px sans-serif';
+      ctx.fillStyle = combo >= 6 ? '#ffea00' : map.accent;
+      ctx.fillText(`${combo}x COMBO (${mult}x)`, W - 22, 38);
+    }
+
+    // --- DEAD / WIN OVERLAYS ---
+    if (state === 'DEAD') {
+      ctx.fillStyle = 'rgba(12, 4, 14, 0.8)';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.textAlign = 'center';
+      ctx.font = '900 52px sans-serif';
+      ctx.fillStyle = '#ff2a6d';
+      ctx.shadowColor = '#ff2a6d';
+      ctx.shadowBlur = 24;
+      ctx.fillText('SHATTERED!', W / 2, H / 2 - 55);
+      ctx.shadowBlur = 0;
+
+      ctx.font = '700 20px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`PROGRESS: ${pct}%   •   SCORE: ${score.toLocaleString()}   •   MAX COMBO: ${maxCombo}x`, W / 2, H / 2);
+
+      ctx.font = '800 19px sans-serif';
+      ctx.fillStyle = map.accent;
+      ctx.fillText('PRESS SPACE / CLICK TO RETRY   •   PRESS ESC FOR MAP MENU', W / 2, H / 2 + 55);
+    } else if (state === 'WIN') {
+      ctx.fillStyle = 'rgba(6, 18, 16, 0.82)';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.textAlign = 'center';
+      ctx.font = '900 52px sans-serif';
+      ctx.fillStyle = '#00ff9d';
+      ctx.shadowColor = '#00ff9d';
+      ctx.shadowBlur = 26;
+      ctx.fillText('MAP CLEARED!', W / 2, H / 2 - 55);
+      ctx.shadowBlur = 0;
+
+      ctx.font = '700 20px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`${map.name}   •   SCORE: ${score.toLocaleString()}   •   MAX COMBO: ${maxCombo}x`, W / 2, H / 2);
+
+      ctx.font = '800 19px sans-serif';
+      ctx.fillStyle = '#ffea00';
+      ctx.fillText('PRESS SPACE / CLICK FOR NEXT MAP   •   PRESS ESC FOR MAP MENU', W / 2, H / 2 + 55);
+    }
+
+    ctx.restore();
+  }
+
+  // --- MAIN LOOP ---
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    if (state === 'MENU') {
+      drawMenu();
+    } else {
+      drawGameplay();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

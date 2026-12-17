@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SVG Gum Empire</title>
+<style>
+  :root {
+    --bg: #fdf6f0;
+    --panel: #ffffff;
+    --primary: #ff5e8e;
+    --primary-dark: #d9416f;
+    --secondary: #4ecdc4;
+    --text: #2d3436;
+    --border: #e0d6cc;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  
+  /* Header */
+  header {
+    background: var(--primary); color: white; padding: 12px 25px;
+    display: flex; justify-content: space-between; align-items: center;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.1); z-index: 10;
+  }
+  header h1 { margin: 0; font-size: 1.4rem; }
+  .stats { display: flex; gap: 20px; font-size: 1.1rem; font-weight: bold; }
+  .stat-box { background: rgba(0,0,0,0.15); padding: 6px 14px; border-radius: 20px; }
+
+  /* Layout */
+  .main-container { display: flex; flex: 1; overflow: hidden; }
+  .sidebar {
+    width: 350px; background: var(--panel); border-right: 2px solid var(--border);
+    padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  }
+  .right-workspace {
+    flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .factory-floor {
+    flex: 1; padding: 18px; overflow-y: auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 18px; align-content: start;
+  }
+
+  /* Storefront Footer Area */
+  .storefront-section {
+    height: 210px; background: #fff9f2; border-top: 3px solid var(--primary);
+    display: flex; flex-direction: column; box-shadow: 0 -4px 12px rgba(0,0,0,0.06);
+  }
+  .storefront-header {
+    background: var(--primary-dark); color: white; padding: 6px 18px;
+    font-size: 0.95rem; font-weight: bold; display: flex; justify-content: space-between;
+  }
+  #store-svg-container {
+    flex: 1; width: 100%; height: 100%; overflow: hidden;
+  }
+
+  /* Controls & Cards */
+  .card {
+    background: var(--bg); border: 2px solid var(--border); border-radius: 12px; padding: 12px;
+  }
+  .card h2 { margin-top: 0; font-size: 1.05rem; color: var(--primary-dark); border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 8px; }
+  label { display: block; font-size: 0.82rem; font-weight: bold; margin: 6px 0 3px; }
+  input[type="text"], select {
+    width: 100%; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.9rem;
+  }
+  input[type="color"] { width: 100%; height: 30px; border: none; cursor: pointer; background: none; }
+  .radio-group { display: flex; gap: 10px; margin-top: 4px; }
+  .radio-group label { font-weight: normal; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  
+  button {
+    width: 100%; padding: 9px; margin-top: 8px; border: none; border-radius: 8px;
+    background: var(--primary); color: white; font-weight: bold; font-size: 0.95rem;
+    cursor: pointer; transition: 0.2s;
+  }
+  button:hover:not(:disabled) { background: var(--primary-dark); }
+  button:disabled { background: #ccc; cursor: not-allowed; }
+  button.secondary { background: var(--secondary); color: #1a3c3a; }
+  button.secondary:hover:not(:disabled) { background: #3bb5ac; }
+
+  /* Garage SVG Container */
+  .garage-card {
+    background: white; border: 3px solid #636e72; border-radius: 12px;
+    overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+  }
+  .garage-header {
+    background: #2d3436; color: white; padding: 8px 14px;
+    display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem;
+  }
+  .garage-controls { padding: 8px 14px; background: #f1f2f6; display: flex; gap: 10px; align-items: center; }
+  .garage-controls button { margin: 0; font-size: 0.88rem; padding: 7px; }
+  
+  /* SVG Animations */
+  @keyframes bob {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-6px); }
+  }
+  .worker-anim { animation: bob 0.8s infinite ease-in-out; }
+  
+  @keyframes beltMove {
+    from { stroke-dashoffset: 20; }
+    to { stroke-dashoffset: 0; }
+  }
+  .conveyor-line { animation: beltMove 0.6s linear infinite; }
+
+  @keyframes jawChew {
+    0%, 100% { transform: scaleY(1); }
+    50% { transform: scaleY(0.65); }
+  }
+  .chewing-mouth {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: jawChew 0.45s infinite ease-in-out;
+  }
+
+  @keyframes bubbleBlow {
+    0%, 15% { transform: scale(0.1); opacity: 0; }
+    55% { transform: scale(1.15); opacity: 0.88; }
+    70% { transform: scale(1.25); opacity: 0.92; }
+    75% { transform: scale(1.45); opacity: 0; }
+    100% { transform: scale(0.1); opacity: 0; }
+  }
+  .gum-bubble-anim {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: bubbleBlow 2.6s infinite ease-out;
+  }
+
+  @keyframes floatCoin {
+    0% { transform: translateY(0px); opacity: 1; }
+    100% { transform: translateY(-28px); opacity: 0; }
+  }
+  .coin-pop {
+    animation: floatCoin 1.2s ease-out forwards;
+  }
+
+  /* Setup Modal */
+  #setup-modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+    display: flex; justify-content: center; align-items: center; z-index: 100;
+  }
+  .modal-content {
+    background: white; padding: 30px; border-radius: 16px; width: 90%; max-width: 420px; text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<!-- Company Naming Modal -->
+<div id="setup-modal">
+  <div class="modal-content">
+    <h1 style="color: var(--primary); margin-top:0;">🍬 Start Your Gum Empire</h1>
+    <p>Choose your gum company name to receive your starter grant of <strong>100 Gums</strong> and buy your first garage!</p>
+    <input type="text" id="company-input" placeholder="e.g., Chewy Co. or Bubblenaut Inc." value="WonderChew Corp.">
+    <button onclick="startGame()">Found Company</button>
+  </div>
+</div>
+
+<header>
+  <h1 id="company-title">WonderChew Corp.</h1>
+  <div class="stats">
+    <div class="stat-box">🍬 <span id="gum-count">100</span> Gums</div>
+    <div class="stat-box">⚡ <span id="gps-count">0</span> Gums / sec</div>
+    <div class="stat-box">🛍️ <span id="sold-count">0</span> Sold</div>
+  </div>
+</header>
+
+<div class="main-container">
+  <!-- Left Sidebar: Recipe & Expansion -->
+  <div class="sidebar">
+    
+    <!-- Gum Recipe Maker -->
+    <div class="card">
+      <h2>🧪 Gum Recipe Lab</h2>
+      <div id="gum-preview-box" style="text-align:center; background:#fff; padding:8px; border-radius:8px; border:1px dashed #ccc;">
+        <!-- Live SVG Gum Preview goes here -->
+      </div>
+
+      <label>Recipe Name</label>
+      <input type="text" id="r-name" value="Berry Blast" oninput="updateRecipe()">
+
+      <label>Flavour</label>
+      <select id="r-flavour" onchange="updateRecipe()">
+        <option value="Strawberry (1x)">Strawberry (+0% value)</option>
+        <option value="Peppermint (1.2x)">Peppermint (+20% value)</option>
+        <option value="Sour Apple (1.5x)">Sour Apple (+50% value)</option>
+        <option value="Cosmic Mango (2x)">Cosmic Mango (+100% value)</option>
+      </select>
+
+      <label>Gum Color</label>
+      <input type="color" id="r-color" value="#ff5e8e" oninput="updateRecipe()">
+
+      <label>Shape</label>
+      <select id="r-shape" onchange="updateRecipe()">
+        <option value="stick">Classic Stick</option>
+        <option value="gumball">Round Gumball</option>
+        <option value="cube">Chunky Cube</option>
+      </select>
+
+      <label>Extras</label>
+      <select id="r-extra" onchange="updateRecipe()">
+        <option value="none">None</option>
+        <option value="sparkles">Sour Sugar Sparkles (+1 Gum)</option>
+        <option value="stripes">Mint Stripes (+2 Gums)</option>
+        <option value="core">Liquid Goo Core (+3 Gums)</option>
+      </select>
+
+      <label>Wrapper Style</label>
+      <select id="r-wrapper" onchange="updateRecipe()">
+        <option value="none">Unwrapped</option>
+        <option value="foil">Silver Foil Ends</option>
+        <option value="twist">Twisted Candy Wrap</option>
+      </select>
+
+      <label>Gum Type</label>
+      <div class="radio-group">
+        <label><input type="radio" name="r-type" value="Bubblegum" checked onchange="updateRecipe()"> Bubblegum</label>
+        <label><input type="radio" name="r-type" value="Chewing Gum" onchange="updateRecipe()"> Chewing Gum</label>
+      </div>
+
+      <button class="secondary" onclick="manualChew()">🍬 Make & Sell 1 Batch (+<span id="batch-val">1</span> Gums)</button>
+    </div>
+
+    <!-- Real Estate -->
+    <div class="card">
+      <h2>🏠 Real Estate</h2>
+      <p style="font-size:0.82rem; margin:0 0 8px;">Buy garages to house up to 5 workers each.</p>
+      <button id="buy-garage-btn" onclick="buyGarage()">Buy Garage (Cost: 50 Gums)</button>
+    </div>
+
+  </div>
+
+  <!-- Right Area: Garages Floor + Storefront at Bottom -->
+  <div class="right-workspace">
+    <div class="factory-floor" id="garages-container">
+      <!-- Garages will be injected here -->
+    </div>
+
+    <!-- Live Storefront Section -->
+    <div class="storefront-section">
+      <div class="storefront-header">
+        <span id="store-banner-text">🏪 WonderChew Flagship Gum Store — Live Customers</span>
+        <span id="store-activity-text">Waiting for gum production...</span>
+      </div>
+      <div id="store-svg-container"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Authentic W3C SVG Namespace
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  // Game State
+  let state = {
+    companyName: "WonderChew Corp.",
+    gums: 100,
+    totalSold: 0,
+    garages: [],
+    garageCost: 50,
+    workerBaseCost: 25,
+    recipe: {
+      name: "Berry Blast",
+      flavour: "Strawberry (1x)",
+      multiplier: 1,
+      color: "#ff5e8e",
+      shape: "stick",
+      extra: "none",
+      extraBonus: 0,
+      wrapper: "none",
+      type: "Bubblegum"
+    }
+  };
+
+  // Storefront Customer Simulation State
+  let customers = [];
+  let floatingPopups = [];
+  let storeSVG = null;
+  let customerLayer = null;
+  let displayGumLayer = null;
+  let popupLayer = null;
+  let spawnTimer = 0;
+
+  const SHIRT_COLORS = ["#0984e3", "#6c5ce7", "#00b894", "#e17055", "#fd79a8", "#00cec9", "#fab1a0"];
+  const HAIR_COLORS = ["#2d3436", "#6d4c41", "#d63031", "#f39c12", "#4a235a"];
+  const SKIN_TONES = ["#ffeaa7", "#f8c291", "#e58e26", "#a26d46", "#6f4e37"];
+
+  // Helper to create namespaced SVG elements
+  function createSVGEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (let [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, v);
+    }
+    return el;
+  }
+
+  function startGame() {
+    const input = document.getElementById('company-input').value.trim();
+    if (input) state.companyName = input;
+    document.getElementById('company-title').textContent = state.companyName;
+    document.getElementById('store-banner-text').textContent = `🏪 ${state.companyName} Gum Store — Customers Buying & Chewing Live`;
+    document.getElementById('setup-modal').style.display = 'none';
+    initStoreSVG();
+    updateRecipe();
+    updateUI();
+    requestAnimationFrame(animateStore);
+  }
+
+  // Initialize the Storefront SVG Scene at the bottom
+  function initStoreSVG() {
+    const container = document.getElementById('store-svg-container');
+    container.innerHTML = "";
+    storeSVG = createSVGEl("svg", {
+      width: "100%",
+      height: "100%",
+      viewBox: "0 0 1000 175",
+      preserveAspectRatio: "xMidYMax slice"
+    });
+
+    // Store Wall & Windows
+    storeSVG.appendChild(createSVGEl("rect", { x: 0, y: 0, width: 1000, height: 145, fill: "#fff3e6" }));
+    // Storefront Glass Windows
+    storeSVG.appendChild(createSVGEl("rect", { x: 240, y: 15, width: 220, height: 90, rx: 6, fill: "#dff9fb", stroke: "#95afc0", "stroke-width": 3 }));
+    storeSVG.appendChild(createSVGEl("rect", { x: 500, y: 15, width: 220, height: 90, rx: 6, fill: "#dff9fb", stroke: "#95afc0", "stroke-width": 3 }));
+    // Window diagonal shine
+    storeSVG.appendChild(createSVGEl("line", { x1: 260, y1: 25, x2: 300, y2: 95, stroke: "#ffffff", "stroke-width": 4, opacity: "0.7" }));
+    storeSVG.appendChild(createSVGEl("line", { x1: 520, y1: 25, x2: 560, y2: 95, stroke: "#ffffff", "stroke-width": 4, opacity: "0.7" }));
+
+    // Checkered Floor
+    storeSVG.appendChild(createSVGEl("rect", { x: 0, y: 145, width: 1000, height: 30, fill: "#dfe6e9" }));
+    for (let x = 0; x < 1000; x += 40) {
+      storeSVG.appendChild(createSVGEl("rect", { x: x, y: 145, width: 20, height: 15, fill: "#b2bec3" }));
+      storeSVG.appendChild(createSVGEl("rect", { x: x + 20, y: 160, width: 20, height: 15, fill: "#b2bec3" }));
+    }
+
+    // Gum Display Rack & Checkout Counter on the Left (x: 40 to 210)
+    // Display Shelf
+    storeSVG.appendChild(createSVGEl("rect", { x: 35, y: 40, width: 75, height: 105, rx: 4, fill: "#d35400", stroke: "#2d3436", "stroke-width": 2 }));
+    storeSVG.appendChild(createSVGEl("rect", { x: 42, y: 48, width: 61, height: 26, fill: "#ffeaa7" }));
+    storeSVG.appendChild(createSVGEl("rect", { x: 42, y: 82, width: 61, height: 26, fill: "#ffeaa7" }));
+
+    // Layer for custom gum jars/packs on the store shelf
+    displayGumLayer = createSVGEl("g");
+    storeSVG.appendChild(displayGumLayer);
+
+    // Checkout Counter
+    storeSVG.appendChild(createSVGEl("rect", { x: 115, y: 88, width: 95, height: 57, rx: 4, fill: "#e67e22", stroke: "#2d3436", "stroke-width": 2 }));
+    storeSVG.appendChild(createSVGEl("rect", { x: 110, y: 82, width: 105, height: 10, rx: 3, fill: "#f39c12", stroke: "#2d3436", "stroke-width": 2 }));
+
+    // Cash Register
+    storeSVG.appendChild(createSVGEl("rect", { x: 135, y: 62, width: 32, height: 20, rx: 2, fill: "#636e72", stroke: "#2d3436", "stroke-width": 1.5 }));
+    storeSVG.appendChild(createSVGEl("rect", { x: 142, y: 52, width: 18, height: 10, fill: "#2d3436" }));
+    storeSVG.appendChild(createSVGEl("rect", { x: 145, y: 54, width: 12, height: 6, fill: "#55efc4" }));
+
+    // Cashier behind counter
+    const cashier = createSVGEl("g", { transform: "translate(160, 42)" });
+    cashier.appendChild(createSVGEl("rect", { x: -12, y: 20, width: 24, height: 22, rx: 5, fill: "#ff5e8e" }));
+    cashier.appendChild(createSVGEl("circle", { cx: 0, cy: 10, r: 11, fill: "#ffeaa7", stroke: "#2d3436", "stroke-width": 1.5 }));
+    cashier.appendChild(createSVGEl("circle", { cx: 4, cy: 8, r: 1.5, fill: "#2d3436" }));
+    cashier.appendChild(createSVGEl("path", { d: "M 1 13 Q 5 16 8 13", fill: "none", stroke: "#2d3436", "stroke-width": 1.5 }));
+    storeSVG.appendChild(cashier);
+
+    // Exit Door on Far Right
+    storeSVG.appendChild(createSVGEl("rect", { x: 925, y: 30, width: 55, height: 115, fill: "#81ecec", stroke: "#2d3436", "stroke-width": 2.5 }));
+    const exitSign = createSVGEl("text", { x: 952, y: 23, "text-anchor": "middle", "font-size": "11", "font-weight": "bold", fill: "#d63031" });
+    exitSign.textContent = "EXIT";
+    storeSVG.appendChild(exitSign);
+
+    // Dynamic Layers for Customers & Floating "+Gums" Popups
+    customerLayer = createSVGEl("g");
+    popupLayer = createSVGEl("g");
+    storeSVG.appendChild(customerLayer);
+    storeSVG.appendChild(popupLayer);
+
+    container.appendChild(storeSVG);
+    updateStoreDisplayGums();
+  }
+
+  // Update the gum displayed on the store shelves when recipe changes
+  function updateStoreDisplayGums() {
+    if (!displayGumLayer) return;
+    displayGumLayer.innerHTML = "";
+    const positions = [
+      { x: 45, y: 49 }, { x: 72, y: 49 },
+      { x: 45, y: 83 }, { x: 72, y: 83 }
+    ];
+    positions.forEach(pos => {
+      const g = createSVGEl("g", { transform: `translate(${pos.x}, ${pos.y}) scale(0.24)` });
+      const gumNode = buildGumSVG(120, 70, 1);
+      while (gumNode.firstChild) g.appendChild(gumNode.firstChild);
+      displayGumLayer.appendChild(g);
+    });
+  }
+
+  // Spawn a customer who walks to the counter, buys gum, and chews it while walking out
+  function spawnCustomer(fromManualClick = false) {
+    if (customers.length >= 9) return;
+    const shirt = SHIRT_COLORS[Math.floor(Math.random() * SHIRT_COLORS.length)];
+    const hair = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
+    const skin = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)];
+
+    customers.push({
+      x: 910,
+      y: 92,
+      state: "walking_to_counter", // walking_to_counter -> buying -> chewing_out
+      waitTimer: 0,
+      speed: 1.5 + Math.random() * 0.8,
+      shirt,
+      hair,
+      skin,
+      stepPhase: Math.random() * Math.PI * 2,
+      gumColor: state.recipe.color,
+      gumType: state.recipe.type,
+      fromManualClick
+    });
+  }
+
+  function addFloatingPopup(x, y, text) {
+    floatingPopups.push({ x, y, text, life: 60 });
+  }
+
+  // Main Animation Loop for Storefront Customers
+  function animateStore() {
+    if (!customerLayer) return;
+
+    const totalWorkers = getTotalWorkers();
+    // Spawn customers automatically based on factory output
+    if (totalWorkers > 0) {
+      spawnTimer++;
+      const spawnInterval = Math.max(45, 160 - totalWorkers * 12);
+      if (spawnTimer >= spawnInterval) {
+        spawnTimer = 0;
+        spawnCustomer(false);
+      }
+    }
+
+    customerLayer.innerHTML = "";
+    popupLayer.innerHTML = "";
+
+    for (let i = customers.length - 1; i >= 0; i--) {
+      const c = customers[i];
+      c.stepPhase += 0.18;
+      const walkBob = Math.abs(Math.sin(c.stepPhase)) * 4;
+
+      if (c.state === "walking_to_counter") {
+        // Queue spacing so customers line up neatly at the counter
+        const targetX = 225 + (i * 42);
+        if (c.x > targetX) {
+          c.x -= c.speed;
+        } else {
+          c.state = "buying";
+          c.waitTimer = 35;
+        }
+      } else if (c.state === "buying") {
+        c.waitTimer--;
+        if (c.waitTimer <= 0) {
+          c.state = "chewing_out";
+          c.gumColor = state.recipe.color;
+          c.gumType = state.recipe.type;
+          state.totalSold += 1;
+          document.getElementById('sold-count').textContent = state.totalSold;
+          document.getElementById('store-activity-text').textContent =
+            `Customer bought & is chewing ${state.recipe.name} (${state.recipe.type})!`;
+          addFloatingPopup(c.x, c.y - 12, `+${getGumValue()} 🍬`);
+        }
+      } else if (c.state === "chewing_out") {
+        c.x += c.speed * 0.9;
+        if (c.x > 955) {
+          customers.splice(i, 1);
+          continue;
+        }
+      }
+
+      // Draw SVG Customer
+      const facing = c.state === "chewing_out" ? 1 : -1;
+      const custG = createSVGEl("g", {
+        transform: `translate(${c.x}, ${c.y - walkBob})`
+      });
+
+      // Legs
+      const legSwing = Math.sin(c.stepPhase) * 5;
+      custG.appendChild(createSVGEl("line", { x1: -4, y1: 38, x2: -4 + legSwing, y2: 53, stroke: "#2d3436", "stroke-width": 4, "stroke-linecap": "round" }));
+      custG.appendChild(createSVGEl("line", { x1: 4, y1: 38, x2: 4 - legSwing, y2: 53, stroke: "#2d3436", "stroke-width": 4, "stroke-linecap": "round" }));
+
+      // Torso
+      custG.appendChild(createSVGEl("rect", { x: -11, y: 16, width: 22, height: 24, rx: 6, fill: c.shirt, stroke: "#2d3436", "stroke-width": 1.5 }));
+
+      // Head
+      custG.appendChild(createSVGEl("circle", { cx: 0, cy: 5, r: 11, fill: c.skin, stroke: "#2d3436", "stroke-width": 1.5 }));
+
+      // Hair
+      custG.appendChild(createSVGEl("path", { d: "M -11 3 Q 0 -12 11 3 Q 6 -3 -11 3 Z", fill: c.hair }));
+
+      // Eye (faces left when walking to counter, right when walking out)
+      custG.appendChild(createSVGEl("circle", { cx: 4 * facing, cy: 3, r: 1.6, fill: "#2d3436" }));
+
+      // Mouth & Active Chewing / Bubble Blowing Animation
+      if (c.state === "chewing_out") {
+        // Animated chewing mouth
+        custG.appendChild(createSVGEl("ellipse", {
+          cx: 6 * facing,
+          cy: 9,
+          rx: 3.5,
+          ry: 2.5,
+          fill: c.gumColor,
+          stroke: "#2d3436",
+          "stroke-width": 1,
+          class: "chewing-mouth"
+        }));
+
+        // If Bubblegum, blow and pop bubbles while walking out!
+        if (c.gumType === "Bubblegum") {
+          custG.appendChild(createSVGEl("circle", {
+            cx: 15 * facing,
+            cy: 8,
+            r: 9,
+            fill: c.gumColor,
+            stroke: "#ffffff",
+            "stroke-width": 1.5,
+            class: "gum-bubble-anim"
+          }));
+        }
+
+        // Holding wrapped gum pack in hand
+        custG.appendChild(createSVGEl("rect", {
+          x: 8 * facing - 4,
+          y: 24,
+          width: 9,
+          height: 6,
+          rx: 1.5,
+          fill: c.gumColor,
+          stroke: "#2d3436",
+          "stroke-width": 1
+        }));
+      } else {
+        // Neutral smile while walking to buy
+        custG.appendChild(createSVGEl("path", {
+          d: facing === -1 ? "M -7 8 Q -4 11 -1 8" : "M 1 8 Q 4 11 7 8",
+          fill: "none",
+          stroke: "#2d3436",
+          "stroke-width": 1.5
+        }));
+      }
+
+      customerLayer.appendChild(custG);
+    }
+
+    // Render Floating "+Gums" Popups above buyers
+    for (let i = floatingPopups.length - 1; i >= 0; i--) {
+      const p = floatingPopups[i];
+      p.y -= 0.5;
+      p.life--;
+      if (p.life <= 0) {
+        floatingPopups.splice(i, 1);
+        continue;
+      }
+      const txt = createSVGEl("text", {
+        x: p.x,
+        y: p.y,
+        "text-anchor": "middle",
+        "font-size": "13",
+        "font-weight": "bold",
+        fill: "#d9416f",
+        opacity: (p.life / 60).toFixed(2)
+      });
+      txt.textContent = p.text;
+      popupLayer.appendChild(txt);
+    }
+
+    requestAnimationFrame(animateStore);
+  }
+
+  // Update Gum Recipe & Render SVG Preview
+  function updateRecipe() {
+    const flavRaw = document.getElementById('r-flavour').value;
+    let mult = 1;
+    if (flavRaw.includes("1.2x")) mult = 1.2;
+    if (flavRaw.includes("1.5x")) mult = 1.5;
+    if (flavRaw.includes("2x")) mult = 2;
+
+    const extraRaw = document.getElementById('r-extra').value;
+    let extraBonus = 0;
+    if (extraRaw === "sparkles") extraBonus = 1;
+    if (extraRaw === "stripes") extraBonus = 2;
+    if (extraRaw === "core") extraBonus = 3;
+
+    state.recipe = {
+      name: document.getElementById('r-name').value || "Mystery Gum",
+      flavour: flavRaw,
+      multiplier: mult,
+      color: document.getElementById('r-color').value,
+      shape: document.getElementById('r-shape').value,
+      extra: extraRaw,
+      extraBonus: extraBonus,
+      wrapper: document.getElementById('r-wrapper').value,
+      type: document.querySelector('input[name="r-type"]:checked').value
+    };
+
+    document.getElementById('batch-val').textContent = getGumValue();
+    renderGumPreview();
+    renderAllGarages();
+    updateStoreDisplayGums();
+  }
+
+  function getGumValue() {
+    const base = state.recipe.type === "Bubblegum" ? 2 : 1;
+    return Math.round((base + state.recipe.extraBonus) * state.recipe.multiplier);
+  }
+
+  // Build an SVG representation of the custom gum
+  function buildGumSVG(width, height, scale = 1) {
+    const svg = createSVGEl("svg", { width, height, viewBox: "0 0 120 70" });
+    const g = createSVGEl("g", { transform: `translate(60, 35) scale(${scale}) translate(-60, -35)` });
+    const r = state.recipe;
+
+    // 1. Wrapper (Behind Gum)
+    if (r.wrapper === "foil") {
+      g.appendChild(createSVGEl("rect", { x: 15, y: 20, width: 90, height: 30, fill: "#dfe6e9", stroke: "#b2bec3", "stroke-width": 2, rx: 3 }));
+    } else if (r.wrapper === "twist") {
+      g.appendChild(createSVGEl("polygon", { points: "10,15 30,35 10,55", fill: "#ffeaa7", stroke: "#fdcb6e", "stroke-width": 2 }));
+      g.appendChild(createSVGEl("polygon", { points: "110,15 90,35 110,55", fill: "#ffeaa7", stroke: "#fdcb6e", "stroke-width": 2 }));
+    }
+
+    // 2. Gum Base Shape
+    if (r.shape === "stick") {
+      g.appendChild(createSVGEl("rect", { x: 25, y: 22, width: 70, height: 26, rx: 4, fill: r.color, stroke: "#2d3436", "stroke-width": 2 }));
+    } else if (r.shape === "gumball") {
+      g.appendChild(createSVGEl("circle", { cx: 60, cy: 35, r: 22, fill: r.color, stroke: "#2d3436", "stroke-width": 2 }));
+      g.appendChild(createSVGEl("circle", { cx: 52, cy: 27, r: 4, fill: "rgba(255,255,255,0.6)" }));
+    } else if (r.shape === "cube") {
+      g.appendChild(createSVGEl("rect", { x: 38, y: 15, width: 44, height: 40, rx: 8, fill: r.color, stroke: "#2d3436", "stroke-width": 2 }));
+    }
+
+    // 3. Extras
+    if (r.extra === "sparkles") {
+      const dots = [[45,30], [55,40], [65,28], [75,38], [50,35], [70,32]];
+      dots.forEach(([cx, cy]) => {
+        g.appendChild(createSVGEl("circle", { cx, cy, r: 2, fill: "#ffffff" }));
+      });
+    } else if (r.extra === "stripes") {
+      g.appendChild(createSVGEl("line", { x1: 42, y1: 23, x2: 48, y2: 47, stroke: "#ffffff", "stroke-width": 3 }));
+      g.appendChild(createSVGEl("line", { x1: 58, y1: 23, x2: 64, y2: 47, stroke: "#ffffff", "stroke-width": 3 }));
+      g.appendChild(createSVGEl("line", { x1: 74, y1: 23, x2: 80, y2: 47, stroke: "#ffffff", "stroke-width": 3 }));
+    } else if (r.extra === "core") {
+      g.appendChild(createSVGEl("circle", { cx: 60, cy: 35, r: 8, fill: "#ffeaa7", opacity: "0.85" }));
+    }
+
+    // Bubblegum mini bubble cue
+    if (r.type === "Bubblegum") {
+      g.appendChild(createSVGEl("circle", { cx: 92, cy: 16, r: 7, fill: r.color, opacity: "0.7", stroke: "#fff", "stroke-width": 1.5 }));
+    }
+
+    svg.appendChild(g);
+    return svg;
+  }
+
+  function renderGumPreview() {
+    const box = document.getElementById('gum-preview-box');
+    box.innerHTML = "";
+    box.appendChild(buildGumSVG(130, 72, 1.05));
+    const label = document.createElement("div");
+    label.style.fontSize = "0.82rem";
+    label.style.fontWeight = "bold";
+    label.innerHTML = `${state.recipe.name} <span style="color:#636e72">(${state.recipe.type})</span><br>Value: ${getGumValue()} Gums`;
+    box.appendChild(label);
+  }
+
+  function manualChew() {
+    state.gums += getGumValue();
+    spawnCustomer(true);
+    updateUI();
+  }
+
+  // Buy a Garage
+  function buyGarage() {
+    if (state.gums < state.garageCost) return;
+    state.gums -= state.garageCost;
+
+    const garageId = state.garages.length + 1;
+    state.garages.push({
+      id: garageId,
+      workers: []
+    });
+
+    state.garageCost = Math.round(state.garageCost * 2.2);
+    renderAllGarages();
+    updateUI();
+  }
+
+  // Hire Worker in a Specific Garage
+  function hireWorker(garageIndex) {
+    const garage = state.garages[garageIndex];
+    if (garage.workers.length >= 5) return;
+
+    const cost = getWorkerCost();
+    if (state.gums < cost) return;
+
+    state.gums -= cost;
+    const hatColors = ["#0984e3", "#00b894", "#fdcb6e", "#e17055", "#6c5ce7"];
+    garage.workers.push({
+      hatColor: hatColors[garage.workers.length % hatColors.length],
+      delay: (garage.workers.length * 0.15) + "s"
+    });
+
+    // Immediately send a customer to buy from the new worker
+    spawnCustomer(false);
+    renderAllGarages();
+    updateUI();
+  }
+
+  function getTotalWorkers() {
+    return state.garages.reduce((sum, g) => sum + g.workers.length, 0);
+  }
+
+  function getWorkerCost() {
+    return Math.round(state.workerBaseCost * Math.pow(1.35, getTotalWorkers()));
+  }
+
+  // Render all Garages using real W3C SVG Namespace
+  function renderAllGarages() {
+    const container = document.getElementById('garages-container');
+    container.innerHTML = "";
+
+    if (state.garages.length === 0) {
+      container.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align:center; padding: 35px; color:#636e72; background:#fff; border-radius:12px; border:2px dashed #ccc;">
+          <h2 style="margin-top:0;">No Garages Yet!</h2>
+          <p style="margin-bottom:0;">Click <strong>Buy Garage</strong> on the left to start your automated gum production, or click <strong>Make & Sell 1 Batch</strong> to attract customers below!</p>
+        </div>
+      `;
+      return;
+    }
+
+    state.garages.forEach((garage, idx) => {
+      const card = document.createElement("div");
+      card.className = "garage-card";
+
+      const header = document.createElement("div");
+      header.className = "garage-header";
+      header.innerHTML = `<strong>Garage #${garage.id}</strong> <span>Workers: ${garage.workers.length} / 5</span>`;
+      card.appendChild(header);
+
+      const svg = createSVGEl("svg", { width: "100%", height: "175", viewBox: "0 0 400 185" });
+
+      // Garage Background & Roof
+      svg.appendChild(createSVGEl("rect", { x: 0, y: 0, width: 400, height: 185, fill: "#dfe6e9" }));
+      svg.appendChild(createSVGEl("polygon", { points: "0,32 200,4 400,32", fill: "#b2bec3" }));
+      svg.appendChild(createSVGEl("rect", { x: 15, y: 32, width: 370, height: 142, fill: "#f5f6fa", stroke: "#b2bec3", "stroke-width": 2 }));
+
+      // Render SVG Workers inside the Garage
+      garage.workers.forEach((w, wIdx) => {
+        const xPos = 45 + (wIdx * 72);
+        const workerGroup = createSVGEl("g", {
+          transform: `translate(${xPos}, 65)`,
+          class: "worker-anim",
+          style: `animation-delay: ${w.delay}`
+        });
+
+        workerGroup.appendChild(createSVGEl("rect", { x: -12, y: 22, width: 24, height: 28, rx: 5, fill: w.hatColor }));
+        workerGroup.appendChild(createSVGEl("circle", { cx: 0, cy: 10, r: 12, fill: "#ffeaa7", stroke: "#2d3436", "stroke-width": 1.5 }));
+        workerGroup.appendChild(createSVGEl("circle", { cx: -4, cy: 8, r: 1.5, fill: "#2d3436" }));
+        workerGroup.appendChild(createSVGEl("circle", { cx: 4, cy: 8, r: 1.5, fill: "#2d3436" }));
+        workerGroup.appendChild(createSVGEl("path", { d: "M -4 13 Q 0 17 4 13", fill: "none", stroke: "#2d3436", "stroke-width": 1.5 }));
+        workerGroup.appendChild(createSVGEl("path", { d: "M -12 5 Q 0 -8 12 5 Z", fill: w.hatColor }));
+        workerGroup.appendChild(createSVGEl("rect", { x: -2, y: 2, width: 16, height: 3, fill: "#2d3436" }));
+
+        svg.appendChild(workerGroup);
+      });
+
+      // Conveyor Belt at Bottom
+      svg.appendChild(createSVGEl("rect", { x: 20, y: 130, width: 360, height: 22, rx: 10, fill: "#2d3436" }));
+      svg.appendChild(createSVGEl("line", {
+        x1: 30, y1: 141, x2: 370, y2: 141,
+        stroke: "#fdcb6e", "stroke-width": 3, "stroke-dasharray": "10,10",
+        class: garage.workers.length > 0 ? "conveyor-line" : ""
+      }));
+
+      // Place Custom SVG Gums on the Conveyor Belt
+      garage.workers.forEach((_, wIdx) => {
+        const gumWrapper = createSVGEl("g", { transform: `translate(${35 + wIdx * 72}, 110) scale(0.45)` });
+        const gumInner = buildGumSVG(120, 70, 1);
+        while (gumInner.firstChild) {
+          gumWrapper.appendChild(gumInner.firstChild);
+        }
+        svg.appendChild(gumWrapper);
+      });
+
+      card.appendChild(svg);
+
+      const footer = document.createElement("div");
+      footer.className = "garage-controls";
+      const hireBtn = document.createElement("button");
+      const wCost = getWorkerCost();
+      hireBtn.textContent = garage.workers.length >= 5 ? "Garage Full" : `Hire Worker (${wCost} Gums)`;
+      hireBtn.disabled = garage.workers.length >= 5 || state.gums < wCost;
+      hireBtn.onclick = () => hireWorker(idx);
+
+      footer.appendChild(hireBtn);
+      card.appendChild(footer);
+      container.appendChild(card);
+    });
+  }
+
+  // Update Numbers & Button States
+  function updateUI() {
+    document.getElementById('gum-count').textContent = Math.floor(state.gums);
+
+    const totalWorkers = getTotalWorkers();
+    const gps = totalWorkers * getGumValue();
+    document.getElementById('gps-count').textContent = gps;
+
+    const garageBtn = document.getElementById('buy-garage-btn');
+    garageBtn.textContent = `Buy Garage (Cost: ${state.garageCost} Gums)`;
+    garageBtn.disabled = state.gums < state.garageCost;
+
+    const hireButtons = document.querySelectorAll('.garage-controls button');
+    const wCost = getWorkerCost();
+    hireButtons.forEach((btn, idx) => {
+      const isFull = state.garages[idx].workers.length >= 5;
+      btn.textContent = isFull ? "Garage Full" : `Hire Worker (${wCost} Gums)`;
+      btn.disabled = isFull || state.gums < wCost;
+    });
+  }
+
+  // Passive Income Loop (1 second tick)
+  setInterval(() => {
+    const totalWorkers = getTotalWorkers();
+    if (totalWorkers > 0) {
+      state.gums += totalWorkers * getGumValue();
+      updateUI();
+    }
+  }, 1000);
+</script>
+</body>
+</html>
