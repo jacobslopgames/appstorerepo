@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyber-Vanguard 3D Platformer (Infinite Upgrades)</title>
+    <style>
+        html, body {
+            overflow: hidden;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background-color: #050510;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            color: #ffffff;
+        }
+        #renderCanvas {
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            display: block;
+        }
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .hud-panel {
+            background: rgba(10, 14, 30, 0.78);
+            border: 1px solid rgba(0, 255, 204, 0.4);
+            border-radius: 10px;
+            padding: 10px 18px;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.2);
+            backdrop-filter: blur(4px);
+        }
+        .hud-title {
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #88aaff;
+            margin-bottom: 4px;
+        }
+        .hud-val {
+            font-size: 20px;
+            font-weight: bold;
+            color: #00ffcc;
+        }
+        .hp-bar-bg {
+            width: 180px;
+            height: 14px;
+            background: #221122;
+            border-radius: 7px;
+            overflow: hidden;
+            margin-top: 4px;
+            border: 1px solid #ff0055;
+            position: relative;
+        }
+        #hp-bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff0055, #ff6699);
+            transition: width 0.2s;
+        }
+        #hp-text {
+            position: absolute;
+            inset: 0;
+            font-size: 10px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-shadow: 0 1px 2px #000;
+        }
+        #upgrade-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 6px;
+            font-size: 12px;
+        }
+        .badge {
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #aaa;
+        }
+        .badge.active {
+            background: rgba(0, 255, 204, 0.25);
+            color: #00ffcc;
+            border: 1px solid #00ffcc;
+        }
+        #controls-hint {
+            position: absolute;
+            bottom: 14px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            pointer-events: none;
+            text-shadow: 0 1px 4px #000;
+        }
+        .hud-btn {
+            pointer-events: auto;
+            padding: 8px 14px;
+            font-size: 13px;
+            border-radius: 6px;
+            background: rgba(0, 255, 204, 0.2);
+            color: #00ffcc;
+            border: 1px solid #00ffcc;
+            cursor: pointer;
+            margin-left: 6px;
+        }
+        .hud-btn:hover {
+            background: #00ffcc;
+            color: #050510;
+        }
+        #overlay, #level-modal, #admin-auth-modal {
+            position: absolute;
+            inset: 0;
+            background: rgba(5, 8, 20, 0.88);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            padding: 20px;
+        }
+        #overlay h1 {
+            font-size: 48px;
+            margin: 0 0 10px 0;
+            text-shadow: 0 0 20px currentColor;
+        }
+        #overlay p {
+            font-size: 20px;
+            margin: 0 0 25px 0;
+            color: #cceeff;
+        }
+        .btn-primary {
+            padding: 14px 36px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #050510;
+            background: #00ffcc;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 20px #00ffcc;
+            margin: 6px;
+        }
+        .btn-primary:hover {
+            background: #ffffff;
+            transform: scale(1.04);
+        }
+        #worlds-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+            max-width: 960px;
+            width: 100%;
+            max-height: 75vh;
+            overflow-y: auto;
+            margin-bottom: 18px;
+        }
+        .world-card {
+            background: rgba(20, 28, 50, 0.9);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 10px;
+            padding: 12px;
+        }
+        .world-card h3 {
+            margin: 0 0 8px 0;
+            font-size: 15px;
+        }
+        .lvl-btns {
+            display: flex;
+            gap: 6px;
+        }
+        .lvl-btn {
+            flex: 1;
+            padding: 8px 0;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(0,0,0,0.4);
+            color: #fff;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .lvl-btn:hover {
+            background: #00ffcc;
+            color: #050510;
+        }
+        .lvl-btn.current {
+            border-color: #00ffcc;
+            box-shadow: 0 0 8px #00ffcc;
+        }
+        #toast {
+            position: absolute;
+            top: 95px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 255, 204, 0.95);
+            color: #050510;
+            font-weight: bold;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 16px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 15;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.6);
+        }
+        /* Admin Panel & Modal Styles */
+        #admin-panel {
+            display: none;
+            position: fixed;
+            top: 120px;
+            right: 20px;
+            background: rgba(10, 15, 30, 0.95);
+            border: 2px solid #00f3ff;
+            color: #fff;
+            padding: 16px;
+            border-radius: 8px;
+            font-family: sans-serif;
+            z-index: 30;
+            width: 240px;
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
+        }
+        .admin-btn {
+            width: 100%;
+            margin-bottom: 8px;
+            padding: 7px;
+            background: rgba(0, 243, 255, 0.15);
+            border: 1px solid #00f3ff;
+            color: #fff;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.15s;
+        }
+        .admin-btn:hover {
+            background: #00f3ff;
+            color: #050510;
+        }
+        .auth-box {
+            background: rgba(10, 15, 30, 0.96);
+            border: 2px solid #00f3ff;
+            padding: 28px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 0 25px rgba(0, 243, 255, 0.4);
+            max-width: 340px;
+            width: 100%;
+        }
+        .auth-input {
+            width: 85%;
+            padding: 10px 14px;
+            margin: 14px 0;
+            border-radius: 6px;
+            border: 1px solid #00f3ff;
+            background: #050814;
+            color: #00ffcc;
+            font-size: 16px;
+            text-align: center;
+            outline: none;
+        }
+    </style>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+</head>
+<body>
+    <!-- Admin Override Panel -->
+    <div id="admin-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <strong style="color:#00f3ff; letter-spacing:1px;">ADMIN OVERRIDE</strong>
+            <button onclick="document.getElementById('admin-panel').style.display='none'" style="background:none; border:none; color:#ff4466; font-weight:bold; cursor:pointer; font-size:16px;">✕</button>
+        </div>
+        <button class="admin-btn" onclick="adminGiveCoins(10000)">+10,000 Coins</button>
+        <button class="admin-btn" onclick="adminUpgrade('blaster')">+1 Blaster Lv</button>
+        <button class="admin-btn" onclick="adminUpgrade('airJumps')">+1 Air Jump</button>
+        <button class="admin-btn" onclick="adminUpgrade('speed')">+1 Speed Lv</button>
+        <button class="admin-btn" onclick="adminUpgrade('armor')">+1 Armor Lv</button>
+        <button class="admin-btn" onclick="adminRefillArmor()">Full Armor Integrity</button>
+        <hr style="border-color:#1e293b; margin:10px 0;">
+        <button id="inf-mode-btn" onclick="toggleInfiniteMode()" style="width:100%; padding:8px; background:#00f3ff; color:#000; font-weight:bold; border:none; border-radius:4px; cursor:pointer;">Start Infinite Mode</button>
+    </div>
+
+    <!-- Admin Password Unlock Modal -->
+    <div id="admin-auth-modal">
+        <div class="auth-box">
+            <h3 style="color:#00f3ff; margin:0 0 6px 0; letter-spacing:1px;">SYSTEM OVERRIDE AUTH</h3>
+            <p style="font-size:13px; color:#88aaff; margin:0;">Enter security code to unlock Admin Panel</p>
+            <input type="password" id="admin-code-input" class="auth-input" placeholder="Enter Access Code..." />
+            <div id="admin-auth-error" style="color:#ff4466; font-size:13px; min-height:18px; margin-bottom:8px;"></div>
+            <div>
+                <button class="btn-primary" style="padding:10px 24px; font-size:15px;" onclick="verifyAdminCode()">UNLOCK</button>
+                <button class="btn-primary" style="padding:10px 20px; font-size:15px; background:#445577; color:#fff; box-shadow:none;" onclick="closeAdminAuth()">CANCEL</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="hud">
+        <div class="hud-panel">
+            <div class="hud-title" id="world-name">WORLD 1: NEON OUTPOST</div>
+            <div class="hud-val">STAGE <span id="stage-num">1-1</span> &bull; COINS: <span id="coins">0</span></div>
+            <div id="upgrade-badges">
+                <span class="badge active" id="badge-weapon">BLASTER LV.1</span>
+                <span class="badge active" id="badge-jump">AIR JUMPS: 0 (1x)</span>
+                <span class="badge active" id="badge-speed">SPEED LV.1</span>
+                <span class="badge active" id="badge-armor">ARMOR LV.1</span>
+            </div>
+        </div>
+        <div class="hud-panel" style="text-align: right;">
+            <div class="hud-title">ARMOR INTEGRITY</div>
+            <div class="hp-bar-bg">
+                <div id="hp-bar"></div>
+                <div id="hp-text">100 / 100</div>
+            </div>
+            <div style="margin-top: 8px;">
+                <button class="hud-btn" id="admin-trigger-btn">ADMIN</button>
+                <button class="hud-btn" id="level-select-btn">SELECT WORLD / LEVEL (35 STAGES)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast">UPGRADE ACQUIRED!</div>
+
+    <div id="controls-hint">
+        <b>A / D</b> or <b>Arrows</b>: Move &bull; <b>W / Space / Up</b>: Jump &bull; <b>J / F / Click</b>: Fire Blaster &bull; <b>~</b> or <b>ADMIN</b>: Override Panel
+    </div>
+
+    <div id="overlay">
+        <h1 id="overlay-title" style="color: #00ffcc;">STAGE CLEAR!</h1>
+        <p id="overlay-msg">Portal Unlocked!</p>
+        <div>
+            <button class="btn-primary" id="overlay-btn">NEXT STAGE</button>
+            <button class="btn-primary" id="overlay-map-btn" style="background:#88aaff;">WORLD MAP</button>
+        </div>
+    </div>
+
+    <div id="level-modal">
+        <h2 style="color:#00ffcc; margin-top:0;">GALACTIC SECTOR MAP (7 WORLDS &times; 5 LEVELS)</h2>
+        <div id="worlds-grid"></div>
+        <button class="btn-primary" id="close-modal-btn">RESUME GAME</button>
+    </div>
+
+    <canvas id="renderCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("renderCanvas");
+        const engine = new BABYLON.Engine(canvas, true);
+
+        const WORLDS = [
+            { name: "WORLD 1: NEON OUTPOST", sky: [0.03, 0.04, 0.12], plat: [0.1, 0.7, 0.8], trim: [0, 1, 0.8], enemy: [1, 0.15, 0.35], grav: -0.024 },
+            { name: "WORLD 2: EMERALD CANOPY", sky: [0.02, 0.10, 0.06], plat: [0.15, 0.65, 0.25], trim: [0.4, 1, 0.2], enemy: [0.9, 0.4, 0.1], grav: -0.024 },
+            { name: "WORLD 3: MAGMA FOUNDRY", sky: [0.14, 0.03, 0.02], plat: [0.45, 0.12, 0.1], trim: [1, 0.45, 0], enemy: [1, 0.8, 0.1], grav: -0.025 },
+            { name: "WORLD 4: CRYO CITADEL", sky: [0.04, 0.12, 0.18], plat: [0.4, 0.8, 1], trim: [0.8, 0.95, 1], enemy: [0.6, 0.1, 1], grav: -0.022 },
+            { name: "WORLD 5: SOLAR DESERT", sky: [0.16, 0.11, 0.04], plat: [0.85, 0.6, 0.2], trim: [1, 0.9, 0.3], enemy: [0.85, 0.1, 0.2], grav: -0.024 },
+            { name: "WORLD 6: ORBITAL ZERO-G", sky: [0.02, 0.01, 0.07], plat: [0.35, 0.25, 0.7], trim: [0.7, 0.4, 1], enemy: [0, 1, 0.6], grav: -0.016 },
+            { name: "WORLD 7: OMEGA CORE", sky: [0.08, 0.01, 0.08], plat: [0.85, 0.1, 0.55], trim: [1, 0.2, 0.8], enemy: [1, 1, 1], grav: -0.026 }
+        ];
+
+        let scene, camera, glowLayer;
+        let playerRoot, playerParts = {};
+        let platforms = [];
+        let enemies = [];
+        let coinsList = [];
+        let upgradesList = [];
+        let bullets = [];
+        let enemyBullets = [];
+        let particles = [];
+        let goalPortal = null;
+
+        // Persistent Player Stats & Infinite Upgrades
+        let currentWorld = 0;
+        let currentLevel = 0;
+        let totalCoins = 0;
+        let playerStats = {
+            hp: 100,
+            maxHp: 100,
+            weaponLevel: 1,
+            extraJumps: 0,
+            speedLevel: 1,
+            armorLevel: 1,
+            infiniteMode: false
+        };
+
+        // Admin Authentication State
+        let adminUnlocked = false;
+        const ADMIN_PASSCODE = "Cybercity123";
+
+        // Frame state
+        let vx = 0, vy = 0;
+        let facing = 1;
+        let onGround = false;
+        let jumpsUsed = 0;
+        let fireCooldown = 0;
+        let invulnTimer = 0;
+        let walkCycle = 0;
+        let levelPaused = false;
+        let keys = {};
+
+        function createRNG(seed) {
+            let s = seed % 2147483647;
+            if (s <= 0) s += 2147483646;
+            return function() {
+                s = (s * 16807) % 2147483647;
+                return (s - 1) / 2147483646;
+            };
+        }
+
+        function showToast(text) {
+            const t = document.getElementById("toast");
+            t.textContent = text;
+            t.style.opacity = 1;
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => { t.style.opacity = 0; }, 2200);
+        }
+
+        function updateHUD() {
+            const w = WORLDS[currentWorld];
+            document.getElementById("world-name").textContent = w.name;
+            document.getElementById("stage-num").textContent = `${currentWorld + 1}-${currentLevel + 1}`;
+            document.getElementById("coins").textContent = totalCoins;
+
+            if (playerStats.infiniteMode) {
+                document.getElementById("hp-bar").style.width = "100%";
+                document.getElementById("hp-text").textContent = "INFINITE OVERRIDE";
+            } else {
+                const hpPct = Math.max(0, Math.min(100, (playerStats.hp / playerStats.maxHp) * 100));
+                document.getElementById("hp-bar").style.width = `${hpPct}%`;
+                document.getElementById("hp-text").textContent = `${Math.ceil(playerStats.hp)} / ${playerStats.maxHp}`;
+            }
+
+            document.getElementById("badge-weapon").textContent = `BLASTER LV.${playerStats.weaponLevel}`;
+            document.getElementById("badge-jump").textContent = `JUMPS: ${1 + playerStats.extraJumps}x`;
+            document.getElementById("badge-speed").textContent = `SPEED LV.${playerStats.speedLevel}`;
+            document.getElementById("badge-armor").textContent = `ARMOR LV.${playerStats.armorLevel}`;
+        }
+
+        // Admin Panel Functions
+        function openAdminSystem() {
+            if (adminUnlocked) {
+                const panel = document.getElementById("admin-panel");
+                panel.style.display = panel.style.display === "block" ? "none" : "block";
+            } else {
+                levelPaused = true;
+                keys = {};
+                document.getElementById("admin-code-input").value = "";
+                document.getElementById("admin-auth-error").textContent = "";
+                document.getElementById("admin-auth-modal").style.display = "flex";
+                setTimeout(() => document.getElementById("admin-code-input").focus(), 50);
+            }
+        }
+
+        function closeAdminAuth() {
+            document.getElementById("admin-auth-modal").style.display = "none";
+            if (document.getElementById("overlay").style.display !== "flex" &&
+                document.getElementById("level-modal").style.display !== "flex") {
+                levelPaused = false;
+            }
+        }
+
+        function verifyAdminCode() {
+            const val = document.getElementById("admin-code-input").value;
+            if (val === ADMIN_PASSCODE) {
+                adminUnlocked = true;
+                closeAdminAuth();
+                document.getElementById("admin-panel").style.display = "block";
+                showToast("ADMIN OVERRIDE UNLOCKED!");
+            } else {
+                document.getElementById("admin-auth-error").textContent = "ACCESS DENIED: INVALID CODE";
+            }
+        }
+
+        function adminGiveCoins(amount) {
+            totalCoins += amount;
+            updateHUD();
+            showToast(`ADMIN: +${amount.toLocaleString()} COINS`);
+        }
+
+        function adminUpgrade(type) {
+            if (type === "blaster") {
+                playerStats.weaponLevel++;
+                showToast(`ADMIN: BLASTER LV.${playerStats.weaponLevel}`);
+            } else if (type === "airJumps") {
+                playerStats.extraJumps++;
+                showToast(`ADMIN: ${1 + playerStats.extraJumps}x JUMPS`);
+            } else if (type === "speed") {
+                playerStats.speedLevel++;
+                showToast(`ADMIN: SPEED LV.${playerStats.speedLevel}`);
+            } else if (type === "armor") {
+                playerStats.armorLevel++;
+                playerStats.maxHp += 40;
+                playerStats.hp += 40;
+                showToast(`ADMIN: ARMOR LV.${playerStats.armorLevel}`);
+            }
+            updateHUD();
+        }
+
+        function adminRefillArmor() {
+            playerStats.hp = playerStats.maxHp;
+            updateHUD();
+            showToast("ADMIN: ARMOR INTEGRITY 100%");
+        }
+
+        function toggleInfiniteMode() {
+            playerStats.infiniteMode = !playerStats.infiniteMode;
+            const btn = document.getElementById("inf-mode-btn");
+            btn.textContent = playerStats.infiniteMode ? "Stop Infinite Mode" : "Start Infinite Mode";
+            btn.style.background = playerStats.infiniteMode ? "#ff0055" : "#00f3ff";
+            btn.style.color = playerStats.infiniteMode ? "#fff" : "#000";
+            if (playerStats.infiniteMode) {
+                playerStats.hp = playerStats.maxHp;
+                showToast("INFINITE MODE: INVINCIBLE & UNLIMITED JUMPS!");
+            } else {
+                showToast("INFINITE MODE: DEACTIVATED");
+            }
+            updateHUD();
+        }
+
+        function createHeroCharacter(scene) {
+            const root = new BABYLON.TransformNode("heroRoot", scene);
+
+            const armorMat = new BABYLON.StandardMaterial("armorMat", scene);
+            armorMat.diffuseColor = new BABYLON.Color3(0.15, 0.85, 0.95);
+            armorMat.emissiveColor = new BABYLON.Color3(0.05, 0.25, 0.35);
+
+            const darkMat = new BABYLON.StandardMaterial("darkMat", scene);
+            darkMat.diffuseColor = new BABYLON.Color3(0.15, 0.18, 0.25);
+
+            const visorMat = new BABYLON.StandardMaterial("visorMat", scene);
+            visorMat.emissiveColor = new BABYLON.Color3(1, 0.85, 0.1);
+
+            const gunMat = new BABYLON.StandardMaterial("gunMat", scene);
+            gunMat.diffuseColor = new BABYLON.Color3(0.3, 0.35, 0.45);
+            gunMat.emissiveColor = new BABYLON.Color3(0, 0.6, 0.5);
+
+            const torso = BABYLON.MeshBuilder.CreateBox("torso", { width: 0.75, height: 0.95, depth: 0.5 }, scene);
+            torso.position.y = 1.05;
+            torso.material = armorMat;
+            torso.parent = root;
+
+            const jetpack = BABYLON.MeshBuilder.CreateBox("jetpack", { width: 0.45, height: 0.7, depth: 0.3 }, scene);
+            jetpack.position = new BABYLON.Vector3(-0.35, 1.1, 0);
+            jetpack.material = darkMat;
+            jetpack.parent = root;
+
+            const head = BABYLON.MeshBuilder.CreateSphere("head", { diameter: 0.68 }, scene);
+            head.position.y = 1.82;
+            head.material = armorMat;
+            head.parent = root;
+
+            const visor = BABYLON.MeshBuilder.CreateBox("visor", { width: 0.35, height: 0.22, depth: 0.48 }, scene);
+            visor.position = new BABYLON.Vector3(0.22, 1.84, 0);
+            visor.material = visorMat;
+            visor.parent = root;
+
+            const leftLeg = BABYLON.MeshBuilder.CreateBox("lLeg", { width: 0.26, height: 0.65, depth: 0.24 }, scene);
+            leftLeg.position = new BABYLON.Vector3(0, 0.32, 0.16);
+            leftLeg.material = darkMat;
+            leftLeg.parent = root;
+
+            const rightLeg = BABYLON.MeshBuilder.CreateBox("rLeg", { width: 0.26, height: 0.65, depth: 0.24 }, scene);
+            rightLeg.position = new BABYLON.Vector3(0, 0.32, -0.16);
+            rightLeg.material = darkMat;
+            rightLeg.parent = root;
+
+            const blasterArm = BABYLON.MeshBuilder.CreateBox("blaster", { width: 0.85, height: 0.26, depth: 0.26 }, scene);
+            blasterArm.position = new BABYLON.Vector3(0.45, 1.12, -0.36);
+            blasterArm.material = gunMat;
+            blasterArm.parent = root;
+
+            const muzzle = BABYLON.MeshBuilder.CreateCylinder("muzzle", { diameter: 0.2, height: 0.2 }, scene);
+            muzzle.rotation.z = Math.PI / 2;
+            muzzle.position = new BABYLON.Vector3(0.9, 1.12, -0.36);
+            muzzle.material = visorMat;
+            muzzle.parent = root;
+
+            playerParts = { torso, head, leftLeg, rightLeg, blasterArm, muzzle };
+            return root;
+        }
+
+        function createEnemySprite(type, x, y, worldCfg, levelScale) {
+            const root = new BABYLON.TransformNode("enemyRoot", scene);
+            root.position = new BABYLON.Vector3(x, y, 0);
+
+            const bodyMat = new BABYLON.StandardMaterial("eBodyMat", scene);
+            bodyMat.diffuseColor = new BABYLON.Color3(...worldCfg.enemy);
+            bodyMat.emissiveColor = new BABYLON.Color3(worldCfg.enemy[0] * 0.45, worldCfg.enemy[1] * 0.45, worldCfg.enemy[2] * 0.45);
+
+            const eyeMat = new BABYLON.StandardMaterial("eEyeMat", scene);
+            eyeMat.emissiveColor = new BABYLON.Color3(1, 0.95, 0.2);
+
+            let hp = 2 + Math.floor(levelScale / 5);
+            let width = 1.1, height = 1.2;
+
+            if (type === "drone") {
+                const sphere = BABYLON.MeshBuilder.CreateSphere("droneCore", { diameter: 1.05 }, scene);
+                sphere.material = bodyMat;
+                sphere.parent = root;
+
+                const ring = BABYLON.MeshBuilder.CreateTorus("droneRing", { diameter: 1.45, thickness: 0.14 }, scene);
+                ring.material = eyeMat;
+                ring.parent = root;
+
+                const eye = BABYLON.MeshBuilder.CreateBox("droneEye", { width: 0.6, height: 0.22, depth: 0.5 }, scene);
+                eye.position.z = -0.35;
+                eye.material = eyeMat;
+                eye.parent = root;
+                hp = 2 + Math.floor(levelScale / 6);
+            } else if (type === "turret") {
+                const base = BABYLON.MeshBuilder.CreateCylinder("tBase", { diameterTop: 0.9, diameterBottom: 1.4, height: 1.1 }, scene);
+                base.position.y = 0.55;
+                base.material = bodyMat;
+                base.parent = root;
+
+                const head = BABYLON.MeshBuilder.CreateBox("tHead", { width: 0.95, height: 0.6, depth: 0.8 }, scene);
+                head.position.y = 1.25;
+                head.material = eyeMat;
+                head.parent = root;
+                hp = 4 + Math.floor(levelScale / 4);
+                height = 1.6;
+            } else {
+                const body = BABYLON.MeshBuilder.CreateBox("wBody", { width: 1.0, height: 0.9, depth: 0.85 }, scene);
+                body.position.y = 0.85;
+                body.material = bodyMat;
+                body.parent = root;
+
+                const eye = BABYLON.MeshBuilder.CreateBox("wEye", { width: 0.7, height: 0.22, depth: 0.9 }, scene);
+                eye.position.y = 0.95;
+                eye.material = eyeMat;
+                eye.parent = root;
+
+                const leg1 = BABYLON.MeshBuilder.CreateBox("wLeg1", { width: 0.3, height: 0.5, depth: 0.3 }, scene);
+                leg1.position = new BABYLON.Vector3(-0.25, 0.25, 0.2);
+                leg1.material = eyeMat;
+                leg1.parent = root;
+
+                const leg2 = BABYLON.MeshBuilder.CreateBox("wLeg2", { width: 0.3, height: 0.5, depth: 0.3 }, scene);
+                leg2.position = new BABYLON.Vector3(0.25, 0.25, -0.2);
+                leg2.material = eyeMat;
+                leg2.parent = root;
+            }
+
+            return {
+                node: root,
+                type,
+                hp,
+                width,
+                height,
+                startX: x,
+                startY: y,
+                dir: 1,
+                shootTimer: 1.5 + Math.random() * 1.5,
+                phase: Math.random() * Math.PI * 2
+            };
+        }
+
+        function spawnCoin(x, y) {
+            const coin = BABYLON.MeshBuilder.CreateCylinder("coin", { diameter: 0.75, height: 0.18, tessellation: 18 }, scene);
+            coin.rotation.x = Math.PI / 2;
+            coin.position = new BABYLON.Vector3(x, y, 0);
+
+            const mat = new BABYLON.StandardMaterial("coinMat", scene);
+            mat.diffuseColor = new BABYLON.Color3(1, 0.85, 0.1);
+            mat.emissiveColor = new BABYLON.Color3(0.75, 0.55, 0);
+            coin.material = mat;
+
+            coinsList.push(coin);
+        }
+
+        function spawnUpgrade(x, y, kind) {
+            const root = new BABYLON.TransformNode("upgRoot", scene);
+            root.position = new BABYLON.Vector3(x, y, 0);
+
+            const core = BABYLON.MeshBuilder.CreatePolyhedron("upgCore", { type: 1, size: 0.45 }, scene);
+            const ring = BABYLON.MeshBuilder.CreateTorus("upgRing", { diameter: 1.15, thickness: 0.1 }, scene);
+            core.parent = root;
+            ring.parent = root;
+
+            const mat = new BABYLON.StandardMaterial("upgMat", scene);
+            if (kind === "weapon") mat.emissiveColor = new BABYLON.Color3(0, 1, 0.85);
+            else if (kind === "jump") mat.emissiveColor = new BABYLON.Color3(0.85, 0.3, 1);
+            else if (kind === "speed") mat.emissiveColor = new BABYLON.Color3(1, 0.65, 0);
+            else mat.emissiveColor = new BABYLON.Color3(0.2, 1, 0.35);
+
+            core.material = mat;
+            ring.material = mat;
+
+            upgradesList.push({ node: root, kind, phase: 0 });
+        }
+
+        function spawnExplosion(pos, color3) {
+            for (let i = 0; i < 10; i++) {
+                const p = BABYLON.MeshBuilder.CreateBox("part", { size: 0.24 }, scene);
+                p.position.copyFrom(pos);
+                const mat = new BABYLON.StandardMaterial("pMat", scene);
+                mat.emissiveColor = color3;
+                p.material = mat;
+                particles.push({
+                    mesh: p,
+                    vx: (Math.random() - 0.5) * 0.35,
+                    vy: (Math.random() - 0.2) * 0.38,
+                    vz: (Math.random() - 0.5) * 0.35,
+                    life: 26
+                });
+            }
+        }
+
+        function clearLevelEntities() {
+            platforms.forEach(p => p.mesh.dispose());
+            enemies.forEach(e => e.node.dispose());
+            coinsList.forEach(c => c.dispose());
+            upgradesList.forEach(u => u.node.dispose());
+            bullets.forEach(b => b.mesh.dispose());
+            enemyBullets.forEach(b => b.mesh.dispose());
+            particles.forEach(p => p.mesh.dispose());
+            if (goalPortal) goalPortal.dispose();
+
+            platforms = [];
+            enemies = [];
+            coinsList = [];
+            upgradesList = [];
+            bullets = [];
+            enemyBullets = [];
+            particles = [];
+            goalPortal = null;
+        }
+
+        function buildLevel(wIdx, lIdx) {
+            clearLevelEntities();
+            currentWorld = wIdx;
+            currentLevel = lIdx;
+            levelPaused = false;
+            document.getElementById("overlay").style.display = "none";
+
+            const wCfg = WORLDS[wIdx];
+            const globalStage = wIdx * 5 + lIdx + 1;
+            const rng = createRNG(1000 + wIdx * 97 + lIdx * 19);
+
+            scene.clearColor = new BABYLON.Color4(...wCfg.sky, 1);
+            scene.fogColor = new BABYLON.Color3(...wCfg.sky);
+
+            const platMat = new BABYLON.StandardMaterial("platMat", scene);
+            platMat.diffuseColor = new BABYLON.Color3(...wCfg.plat);
+            platMat.emissiveColor = new BABYLON.Color3(wCfg.trim[0] * 0.18, wCfg.trim[1] * 0.18, wCfg.trim[2] * 0.18);
+
+            addPlatform(0, 0, 10, 1.5, 4.5, platMat);
+
+            let cursorX = 7.5;
+            let cursorY = 0;
+            const segmentCount = 10 + lIdx * 2 + Math.floor(wIdx * 0.8);
+
+            const upgradeTypes = ["weapon", "jump", "speed", "armor"];
+
+            for (let i = 0; i < segmentCount; i++) {
+                const gap = 2.2 + rng() * 2.2;
+                const width = 4.5 + rng() * 4.5;
+                const deltaY = (rng() - 0.45) * 3.0;
+                cursorY = Math.max(-3, Math.min(8, cursorY + deltaY));
+                cursorX += gap + width / 2;
+
+                const isMoving = (i > 1 && rng() < 0.15 + wIdx * 0.04);
+                addPlatform(cursorX, cursorY, width, 1.2, 4.0, platMat, isMoving);
+
+                const coinCount = 2 + Math.floor(rng() * 3);
+                for (let c = 0; c < coinCount; c++) {
+                    const cx = cursorX - width * 0.3 + (c / Math.max(1, coinCount - 1)) * width * 0.6;
+                    spawnCoin(cx, cursorY + 1.5 + Math.sin((c / coinCount) * Math.PI) * 0.8);
+                }
+
+                if (i === Math.floor(segmentCount / 2) || rng() < 0.18) {
+                    const kind = upgradeTypes[Math.floor(rng() * upgradeTypes.length)];
+                    spawnUpgrade(cursorX, cursorY + 2.2, kind);
+                } else if (rng() < 0.72) {
+                    const roll = rng();
+                    const eType = roll < 0.45 ? "walker" : (roll < 0.78 ? "drone" : "turret");
+                    const ey = eType === "drone" ? cursorY + 2.4 : cursorY + 0.6;
+                    enemies.push(createEnemySprite(eType, cursorX, ey, wCfg, globalStage));
+                }
+
+                cursorX += width / 2;
+            }
+
+            cursorX += 5.5;
+            addPlatform(cursorX, cursorY, 9, 1.5, 5, platMat);
+
+            goalPortal = BABYLON.MeshBuilder.CreateTorus("portal", { diameter: 3.4, thickness: 0.32, tessellation: 28 }, scene);
+            goalPortal.position = new BABYLON.Vector3(cursorX + 1.5, cursorY + 2.5, 0);
+            const portalMat = new BABYLON.StandardMaterial("portalMat", scene);
+            portalMat.emissiveColor = new BABYLON.Color3(0, 1, 0.85);
+            goalPortal.material = portalMat;
+
+            playerRoot.position = new BABYLON.Vector3(0, 1.5, 0);
+            vx = 0;
+            vy = 0;
+            facing = 1;
+            onGround = false;
+            jumpsUsed = 0;
+            invulnTimer = 1.0;
+
+            updateHUD();
+        }
+
+        function addPlatform(x, y, w, h, d, mat, moving = false) {
+            const mesh = BABYLON.MeshBuilder.CreateBox("plat", { width: w, height: h, depth: d }, scene);
+            mesh.position = new BABYLON.Vector3(x, y, 0);
+            mesh.material = mat;
+            platforms.push({
+                mesh,
+                w,
+                h,
+                startY: y,
+                moving,
+                phase: Math.random() * Math.PI * 2,
+                prevY: y
+            });
+        }
+
+        function fireBlaster() {
+            if (fireCooldown > 0 || levelPaused) return;
+            const lv = playerStats.weaponLevel;
+            fireCooldown = Math.max(0.04, 0.24 * Math.pow(0.92, lv - 1));
+
+            const origin = new BABYLON.Vector3(
+                playerRoot.position.x + facing * 0.95,
+                playerRoot.position.y + 1.12,
+                0
+            );
+
+            const streamCount = Math.min(15, 1 + Math.floor((lv - 1) / 2));
+            const spreadStep = 0.065;
+            const damagePerBolt = 1 + Math.floor((lv - 1) * 0.75);
+            const boltSize = Math.min(0.85, 0.34 + (lv - 1) * 0.02);
+
+            for (let s = 0; s < streamCount; s++) {
+                const offsetIdx = s - (streamCount - 1) / 2;
+                const ang = offsetIdx * spreadStep;
+
+                const bolt = BABYLON.MeshBuilder.CreateSphere("bolt", { diameter: boltSize }, scene);
+                bolt.position.copyFrom(origin);
+
+                const mat = new BABYLON.StandardMaterial("boltMat", scene);
+                const hue = ((lv - 1) * 0.14) % 1.0;
+                const col = BABYLON.Color3.FromHSV(hue * 360, 0.85, 1.0);
+                mat.emissiveColor = col;
+                bolt.material = mat;
+
+                const speed = Math.min(1.15, 0.65 + (lv - 1) * 0.02);
+                bullets.push({
+                    mesh: bolt,
+                    vx: Math.cos(ang) * speed * facing,
+                    vy: Math.sin(ang) * speed,
+                    dmg: damagePerBolt,
+                    life: 70
+                });
+            }
+        }
+
+        function damagePlayer(amount) {
+            if (invulnTimer > 0 || levelPaused || playerStats.infiniteMode) return;
+            playerStats.hp = Math.max(0, playerStats.hp - amount);
+            invulnTimer = 1.1;
+            vy = 0.28;
+            spawnExplosion(playerRoot.position.add(new BABYLON.Vector3(0, 1, 0)), new BABYLON.Color3(1, 0.1, 0.3));
+            updateHUD();
+
+            if (playerStats.hp <= 0) {
+                levelPaused = true;
+                const ov = document.getElementById("overlay");
+                document.getElementById("overlay-title").textContent = "ARMOR DESTROYED";
+                document.getElementById("overlay-title").style.color = "#ff0055";
+                document.getElementById("overlay-msg").textContent = `Fallen on Stage ${currentWorld + 1}-${currentLevel + 1}`;
+                const btn = document.getElementById("overlay-btn");
+                btn.textContent = "RETRY STAGE";
+                btn.onclick = () => {
+                    playerStats.hp = playerStats.maxHp;
+                    buildLevel(currentWorld, currentLevel);
+                };
+                ov.style.display = "flex";
+            }
+        }
+
+        function completeStage() {
+            if (levelPaused) return;
+            levelPaused = true;
+            const ov = document.getElementById("overlay");
+            const title = document.getElementById("overlay-title");
+            const msg = document.getElementById("overlay-msg");
+            const btn = document.getElementById("overlay-btn");
+
+            if (currentWorld === 6 && currentLevel === 4) {
+                title.textContent = "ALL 7 WORLDS CONQUERED!";
+                title.style.color = "#ffd700";
+                msg.textContent = `Champion! Cleared all 35 levels with ${totalCoins} coins & Blaster Lv.${playerStats.weaponLevel}!`;
+                btn.textContent = "NEW GAME+ (KEEP INFINITE UPGRADES)";
+                btn.onclick = () => {
+                    playerStats.hp = playerStats.maxHp;
+                    buildLevel(0, 0);
+                };
+            } else {
+                title.textContent = `STAGE ${currentWorld + 1}-${currentLevel + 1} CLEAR!`;
+                title.style.color = "#00ffcc";
+                let nextW = currentWorld;
+                let nextL = currentLevel + 1;
+                if (nextL >= 5) {
+                    nextL = 0;
+                    nextW++;
+                }
+                msg.textContent = `Next Destination: ${WORLDS[nextW].name} (${nextW + 1}-${nextL + 1})`;
+                btn.textContent = "LAUNCH NEXT STAGE";
+                btn.onclick = () => buildLevel(nextW, nextL);
+            }
+            ov.style.display = "flex";
+        }
+
+        function update() {
+            if (levelPaused) return;
+
+            const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
+            const wCfg = WORLDS[currentWorld];
+            fireCooldown = Math.max(0, fireCooldown - dt);
+            invulnTimer = Math.max(0, invulnTimer - dt);
+
+            playerRoot.setEnabled(invulnTimer <= 0 || Math.floor(invulnTimer * 16) % 2 === 0);
+
+            platforms.forEach(p => {
+                p.prevY = p.mesh.position.y;
+                if (p.moving) {
+                    p.phase += dt * 2.0;
+                    p.mesh.position.y = p.startY + Math.sin(p.phase) * 1.6;
+                }
+            });
+
+            const moveSpeed = 0.21 + 0.35 * (1 - Math.exp(-0.18 * (playerStats.speedLevel - 1)));
+            let moveInput = 0;
+            if (keys["ArrowLeft"] || keys["a"] || keys["A"]) moveInput -= 1;
+            if (keys["ArrowRight"] || keys["d"] || keys["D"]) moveInput += 1;
+
+            vx = moveInput * moveSpeed;
+            if (moveInput !== 0) {
+                facing = moveInput;
+                playerRoot.rotation.y = facing === 1 ? 0 : Math.PI;
+                walkCycle += dt * (14 + playerStats.speedLevel * 1.5);
+                playerParts.leftLeg.rotation.z = Math.sin(walkCycle) * 0.55;
+                playerParts.rightLeg.rotation.z = -Math.sin(walkCycle) * 0.55;
+            } else {
+                playerParts.leftLeg.rotation.z = 0;
+                playerParts.rightLeg.rotation.z = 0;
+            }
+
+            if (keys["j"] || keys["J"] || keys["f"] || keys["F"]) {
+                fireBlaster();
+            }
+
+            vy += wCfg.grav;
+            const prevY = playerRoot.position.y;
+            playerRoot.position.x += vx;
+            playerRoot.position.y += vy;
+
+            onGround = false;
+            const pHalfW = 0.42;
+            for (const p of platforms) {
+                const topY = p.mesh.position.y + p.h / 2;
+                const leftX = p.mesh.position.x - p.w / 2;
+                const rightX = p.mesh.position.x + p.w / 2;
+
+                if (
+                    playerRoot.position.x + pHalfW > leftX &&
+                    playerRoot.position.x - pHalfW < rightX &&
+                    vy <= 0 &&
+                    prevY >= topY - 0.25 &&
+                    playerRoot.position.y <= topY + 0.05
+                ) {
+                    playerRoot.position.y = topY + (p.mesh.position.y - p.prevY);
+                    vy = 0;
+                    onGround = true;
+                    jumpsUsed = 0;
+                    break;
+                }
+            }
+
+            if (playerRoot.position.y < -12) {
+                if (playerStats.infiniteMode) {
+                    playerRoot.position = new BABYLON.Vector3(platforms[0].mesh.position.x, platforms[0].mesh.position.y + 2, 0);
+                    vy = 0;
+                } else {
+                    damagePlayer(35);
+                    if (!levelPaused) {
+                        playerRoot.position = new BABYLON.Vector3(platforms[0].mesh.position.x, platforms[0].mesh.position.y + 2, 0);
+                        vy = 0;
+                    }
+                }
+            }
+
+            camera.target.x = BABYLON.Scalar.Lerp(camera.target.x, playerRoot.position.x + facing * 2.2, 0.1);
+            camera.target.y = BABYLON.Scalar.Lerp(camera.target.y, playerRoot.position.y + 1.8, 0.1);
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.mesh.position.x += b.vx;
+                b.mesh.position.y += b.vy;
+                b.life--;
+
+                let hit = false;
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+                    const eCenter = e.node.position.add(new BABYLON.Vector3(0, e.height * 0.5, 0));
+                    if (BABYLON.Vector3.Distance(b.mesh.position, eCenter) < 1.1) {
+                        e.hp -= b.dmg;
+                        spawnExplosion(b.mesh.position, new BABYLON.Color3(1, 0.9, 0.2));
+                        hit = true;
+                        if (e.hp <= 0) {
+                            spawnExplosion(eCenter, new BABYLON.Color3(...wCfg.enemy));
+                            spawnCoin(eCenter.x, eCenter.y + 0.4);
+                            e.node.dispose();
+                            enemies.splice(j, 1);
+                        }
+                        break;
+                    }
+                }
+
+                if (hit || b.life <= 0) {
+                    b.mesh.dispose();
+                    bullets.splice(i, 1);
+                }
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.phase += dt * 3.0;
+
+                if (e.type === "walker") {
+                    e.node.position.x += e.dir * 0.055;
+                    if (Math.abs(e.node.position.x - e.startX) > 1.8) e.dir *= -1;
+                } else if (e.type === "drone") {
+                    e.node.position.y = e.startY + Math.sin(e.phase) * 0.7;
+                    e.node.rotation.y += 0.05;
+                }
+
+                const distToPlayer = BABYLON.Vector3.Distance(e.node.position, playerRoot.position);
+                if (distToPlayer < 16) {
+                    e.shootTimer -= dt;
+                    if (e.shootTimer <= 0) {
+                        e.shootTimer = Math.max(1.1, 2.5 - currentWorld * 0.18);
+                        const shot = BABYLON.MeshBuilder.CreateSphere("eShot", { diameter: 0.36 }, scene);
+                        shot.position = e.node.position.add(new BABYLON.Vector3(0, 0.8, 0));
+                        const sMat = new BABYLON.StandardMaterial("esMat", scene);
+                        sMat.emissiveColor = new BABYLON.Color3(1, 0.2, 0.2);
+                        shot.material = sMat;
+
+                        const dir = playerRoot.position.add(new BABYLON.Vector3(0, 1, 0)).subtract(shot.position).normalize();
+                        enemyBullets.push({ mesh: shot, vel: dir.scale(0.24), life: 110 });
+                    }
+                }
+
+                if (distToPlayer < 1.15) {
+                    damagePlayer(20);
+                }
+            }
+
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                const eb = enemyBullets[i];
+                eb.mesh.position.addInPlace(eb.vel);
+                eb.life--;
+
+                if (BABYLON.Vector3.Distance(eb.mesh.position, playerRoot.position.add(new BABYLON.Vector3(0, 1, 0))) < 0.85) {
+                    damagePlayer(15);
+                    eb.mesh.dispose();
+                    enemyBullets.splice(i, 1);
+                    continue;
+                }
+                if (eb.life <= 0) {
+                    eb.mesh.dispose();
+                    enemyBullets.splice(i, 1);
+                }
+            }
+
+            for (let i = coinsList.length - 1; i >= 0; i--) {
+                const c = coinsList[i];
+                c.rotation.y += 0.06;
+                if (BABYLON.Vector3.Distance(c.position, playerRoot.position.add(new BABYLON.Vector3(0, 1, 0))) < 1.2) {
+                    totalCoins += 1;
+                    if (totalCoins % 25 === 0) {
+                        const roll = Math.floor(Math.random() * 4);
+                        if (roll === 0) {
+                            playerStats.weaponLevel++;
+                            showToast(`25 COINS BONUS: BLASTER LV.${playerStats.weaponLevel}!`);
+                        } else if (roll === 1) {
+                            playerStats.extraJumps++;
+                            showToast(`25 COINS BONUS: ${1 + playerStats.extraJumps}x JUMPS!`);
+                        } else if (roll === 2) {
+                            playerStats.speedLevel++;
+                            showToast(`25 COINS BONUS: SPEED LV.${playerStats.speedLevel}!`);
+                        } else {
+                            playerStats.armorLevel++;
+                            playerStats.maxHp += 40;
+                            playerStats.hp += 40;
+                            showToast(`25 COINS BONUS: ARMOR LV.${playerStats.armorLevel} (+40 MAX HP)!`);
+                        }
+                    }
+                    spawnExplosion(c.position, new BABYLON.Color3(1, 0.85, 0));
+                    c.dispose();
+                    coinsList.splice(i, 1);
+                    updateHUD();
+                }
+            }
+
+            for (let i = upgradesList.length - 1; i >= 0; i--) {
+                const u = upgradesList[i];
+                u.phase += dt * 3;
+                u.node.rotation.y += 0.04;
+                u.node.position.y += Math.sin(u.phase) * 0.008;
+
+                if (BABYLON.Vector3.Distance(u.node.position, playerRoot.position.add(new BABYLON.Vector3(0, 1, 0))) < 1.4) {
+                    if (u.kind === "weapon") {
+                        playerStats.weaponLevel += 1;
+                        showToast(`INFINITE BLASTER: LEVEL ${playerStats.weaponLevel}!`);
+                    } else if (u.kind === "jump") {
+                        playerStats.extraJumps += 1;
+                        showToast(`INFINITE THRUSTERS: ${1 + playerStats.extraJumps}x JUMPS!`);
+                    } else if (u.kind === "speed") {
+                        playerStats.speedLevel += 1;
+                        showToast(`INFINITE DASH BOOTS: LEVEL ${playerStats.speedLevel}!`);
+                    } else {
+                        playerStats.armorLevel += 1;
+                        playerStats.maxHp += 40;
+                        playerStats.hp = Math.min(playerStats.maxHp, playerStats.hp + 60);
+                        showToast(`INFINITE ARMOR: LEVEL ${playerStats.armorLevel} (+40 MAX HP)!`);
+                    }
+                    spawnExplosion(u.node.position, new BABYLON.Color3(0, 1, 0.85));
+                    u.node.dispose();
+                    upgradesList.splice(i, 1);
+                    updateHUD();
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.mesh.position.x += p.vx;
+                p.mesh.position.y += p.vy;
+                p.mesh.position.z += p.vz;
+                p.vy -= 0.015;
+                p.life--;
+                p.mesh.scaling.scaleInPlace(0.94);
+                if (p.life <= 0) {
+                    p.mesh.dispose();
+                    particles.splice(i, 1);
+                }
+            }
+
+            if (goalPortal) {
+                goalPortal.rotation.z += 0.04;
+                if (BABYLON.Vector3.Distance(goalPortal.position, playerRoot.position.add(new BABYLON.Vector3(0, 1, 0))) < 2.2) {
+                    completeStage();
+                }
+            }
+        }
+
+        function triggerJump() {
+            if (levelPaused) return;
+            const maxJumps = 1 + playerStats.extraJumps;
+            if (playerStats.infiniteMode || onGround || jumpsUsed < maxJumps) {
+                vy = 0.44;
+                onGround = false;
+                jumpsUsed++;
+                if (jumpsUsed > 1) {
+                    spawnExplosion(playerRoot.position, new BABYLON.Color3(0.8, 0.3, 1));
+                }
+            }
+        }
+
+        function openWorldModal() {
+            levelPaused = true;
+            const grid = document.getElementById("worlds-grid");
+            grid.innerHTML = "";
+            WORLDS.forEach((w, wIdx) => {
+                const card = document.createElement("div");
+                card.className = "world-card";
+                const h3 = document.createElement("h3");
+                h3.textContent = w.name;
+                card.appendChild(h3);
+
+                const row = document.createElement("div");
+                row.className = "lvl-btns";
+                for (let lIdx = 0; lIdx < 5; lIdx++) {
+                    const b = document.createElement("button");
+                    b.className = "lvl-btn" + (wIdx === currentWorld && lIdx === currentLevel ? " current" : "");
+                    b.textContent = `${wIdx + 1}-${lIdx + 1}`;
+                    b.onclick = () => {
+                        document.getElementById("level-modal").style.display = "none";
+                        playerStats.hp = playerStats.maxHp;
+                        buildLevel(wIdx, lIdx);
+                    };
+                    row.appendChild(b);
+                }
+                card.appendChild(row);
+                grid.appendChild(card);
+            });
+            document.getElementById("level-modal").style.display = "flex";
+        }
+
+        scene = new BABYLON.Scene(engine);
+        camera = new BABYLON.ArcRotateCamera("cam", -Math.PI / 2, Math.PI / 2.25, 19, new BABYLON.Vector3(0, 2, 0), scene);
+        camera.inputs.clear();
+
+        const hemi = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(0.2, 1, -0.4), scene);
+        hemi.intensity = 0.95;
+
+        glowLayer = new BABYLON.GlowLayer("glow", scene);
+        glowLayer.intensity = 0.65;
+
+        playerRoot = createHeroCharacter(scene);
+        buildLevel(0, 0);
+
+        scene.registerBeforeRender(update);
+        engine.runRenderLoop(() => scene.render());
+
+        window.addEventListener("keydown", (e) => {
+            if (document.getElementById("admin-auth-modal").style.display === "flex") {
+                if (e.key === "Enter") verifyAdminCode();
+                else if (e.key === "Escape") closeAdminAuth();
+                return;
+            }
+
+            if (e.key === "`" || e.key === "~") {
+                openAdminSystem();
+                return;
+            }
+
+            keys[e.key] = true;
+            if ((e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") && !e.repeat) {
+                triggerJump();
+            }
+        });
+        window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+        canvas.addEventListener("pointerdown", () => fireBlaster());
+        document.getElementById("admin-trigger-btn").addEventListener("click", openAdminSystem);
+        document.getElementById("level-select-btn").addEventListener("click", openWorldModal);
+        document.getElementById("overlay-map-btn").addEventListener("click", () => {
+            document.getElementById("overlay").style.display = "none";
+            openWorldModal();
+        });
+        document.getElementById("close-modal-btn").addEventListener("click", () => {
+            document.getElementById("level-modal").style.display = "none";
+            levelPaused = false;
+        });
+        window.addEventListener("resize", () => engine.resize());
+    </script>
+</body>
+</html>
